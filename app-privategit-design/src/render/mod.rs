@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
 
 
@@ -14,6 +14,170 @@ pub fn render_markdown(md: &str) -> String {
     let mut out = String::new();
     html::push_html(&mut out, parser);
     out
+}
+
+/// Back-matter headings excluded from a working paper's sidebar table of
+/// contents — same exclusion list used on the other 2 sites this pattern has
+/// already shipped on (home.woodfinegroup.com/home.pointsav.com,
+/// bim.woodfinegroup.com).
+const WORKING_PAPER_BACK_MATTER_HEADINGS: &[&str] = &[
+    "references",
+    "contributors",
+    "how this paper was produced",
+    "disclosures",
+    "data and reproducibility",
+];
+
+/// A single-pass, github-flavored-style slug: lowercase, non-alphanumerics
+/// collapse to a single `-`, no leading/trailing `-`.
+fn slugify_heading(text: &str) -> String {
+    let mut slug = String::new();
+    let mut last_was_dash = true; // suppresses a leading dash
+    for c in text.to_lowercase().chars() {
+        if c.is_alphanumeric() {
+            slug.push(c);
+            last_was_dash = false;
+        } else if !last_was_dash {
+            slug.push('-');
+            last_was_dash = true;
+        }
+    }
+    while slug.ends_with('-') {
+        slug.pop();
+    }
+    slug
+}
+
+/// A working paper's rendered body plus the sidebar table of contents
+/// extracted from the SAME pass that assigned the heading ids — computing
+/// the two separately risks the ids silently desyncing the moment two
+/// headings anywhere in the document share text. One pass, one `used`
+/// counter, both outputs guaranteed consistent by construction.
+pub struct RenderedWorkingPaper {
+    pub html: String,
+    /// (id, heading text) for every H2, in document order, back-matter
+    /// headings excluded — the sidebar TOC's own entries.
+    pub toc: Vec<(String, String)>,
+}
+
+/// Render a working paper's markdown body with real heading `id`s set
+/// **directly on the heading tag itself** (`<h2 id="...">`), not on a nested
+/// self-link inside it — see BRIEF-journal-research-rendering.md items 16-17
+/// (project-editorial) for the exact failure mode this avoids: a different
+/// markdown engine's built-in heading-anchor extension nests the real
+/// jump-target id on a zero-width self-link *inside* the heading, so a
+/// sticky-header `scroll-margin-top` rule written against the heading itself
+/// computes correctly in devtools but is silently inert for every real
+/// anchor jump (it took three separate live-review rounds on
+/// home.woodfinegroup.com to find that). `pulldown_cmark::Tag::Heading`
+/// carries a real `id: Option<CowStr>` field the HTML renderer writes onto
+/// the heading element directly — setting it here sidesteps that whole
+/// failure class by construction rather than by discipline. Same pattern
+/// already shipped on bim.woodfinegroup.com (`app-privategit-bim::content::
+/// render_working_paper`), ported here for this crate's pulldown-cmark 0.13.
+///
+/// Only used for working-paper item pages; `render_markdown` above is
+/// untouched and still used for every other content type in this crate.
+pub fn render_working_paper(md: &str) -> RenderedWorkingPaper {
+    use pulldown_cmark::{Event, HeadingLevel, Tag, TagEnd};
+
+    let mut opts = Options::empty();
+    opts.insert(Options::ENABLE_TABLES);
+    opts.insert(Options::ENABLE_STRIKETHROUGH);
+    let mut events: Vec<Event> = Parser::new_ext(md, opts).collect();
+    let mut used: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
+    let mut toc = Vec::new();
+
+    let mut i = 0;
+    while i < events.len() {
+        let heading_start = match &events[i] {
+            Event::Start(Tag::Heading {
+                level,
+                classes,
+                attrs,
+                ..
+            }) => Some((*level, classes.clone(), attrs.clone())),
+            _ => None,
+        };
+        let Some((level, classes, attrs)) = heading_start else {
+            i += 1;
+            continue;
+        };
+
+        // Collect this heading's plain text by scanning forward to its
+        // matching End event — headings are short and never nest, so a
+        // linear scan per heading is simple and fast enough here.
+        let mut text = String::new();
+        let mut j = i + 1;
+        while j < events.len() {
+            match &events[j] {
+                Event::Text(t) | Event::Code(t) => text.push_str(t),
+                Event::End(TagEnd::Heading(_)) => break,
+                _ => {}
+            }
+            j += 1;
+        }
+
+        let base = slugify_heading(&text);
+        let count = used.entry(base.clone()).or_insert(0);
+        let slug = if *count == 0 {
+            base.clone()
+        } else {
+            format!("{base}-{count}")
+        };
+        *count += 1;
+
+        if level == HeadingLevel::H2
+            && !WORKING_PAPER_BACK_MATTER_HEADINGS.contains(&text.to_lowercase().as_str())
+        {
+            toc.push((slug.clone(), text));
+        }
+
+        events[i] = Event::Start(Tag::Heading {
+            level,
+            id: Some(slug.into()),
+            classes,
+            attrs,
+        });
+        i += 1;
+    }
+
+    let mut html_out = String::new();
+    html::push_html(&mut html_out, events.into_iter());
+    RenderedWorkingPaper {
+        html: html_out,
+        toc,
+    }
+}
+
+/// Sidebar for a working-paper item page: "back to the index" link, a "Top of
+/// this paper" entry (targets `#top`, which `shell.html` sets on the page's
+/// own `<h1 class="page-title">` — this crate's title lives in shared chrome
+/// rather than the paper body, unlike bim/home.*, so the anchor that reveals
+/// the title on click is the title element itself, not a separate marker div
+/// placed before it), then the paper's own H2 sections in document order.
+pub fn render_working_paper_sidebar(toc: &[(String, String)]) -> String {
+    fn esc(s: &str) -> String {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+    }
+    let mut toc_links = String::new();
+    for (id, text) in toc {
+        // r##"..."## (double-hash), not r#"..."# — the content contains a
+        // literal `"#` sequence (`href="#`) which prematurely closes a
+        // single-hash raw string. Same fix already shipped on
+        // bim.woodfinegroup.com's identical pattern.
+        toc_links.push_str(&format!(
+            r##"<a href="#{}">{}</a>"##,
+            esc(id),
+            esc(text)
+        ));
+    }
+    format!(
+        r##"<aside class="wp-sidebar no-print"><a class="wp-sidebar__back" href="/working-papers">&larr; Back to Working Papers</a><nav class="wp-toc" aria-label="Sections in this paper"><span class="wp-toc__label">On this page</span><a href="#top">Top of this paper</a>{toc_links}</nav></aside>"##
+    )
 }
 
 /// The sidebar only exists on component-detail pages (nav/sidebar structural rebuild —
@@ -101,7 +265,7 @@ pub fn render_tab_bar(
 /// directly — the only frontmatter-shaped match across the whole vault was a
 /// body-text false positive, not a real field), so callers pass an explicit,
 /// per-route description rather than relying on template-side fallback logic.
-pub const SITE_DESCRIPTION: &str = "PointSav design system — tokens, components, and research documentation for the PointSav/Woodfine product family, covering visual language and UI primitives.";
+pub const SITE_DESCRIPTION: &str = "PointSav design system — tokens, components, and research documentation covering visual language and UI primitives.";
 
 #[allow(clippy::too_many_arguments)]
 pub fn shell(
@@ -155,6 +319,8 @@ pub fn shell(
             knowledge_platform => chrome.nav_knowledge_platform,
             org_charts => chrome.nav_org_charts,
             releases => chrome.nav_releases,
+            extensions => chrome.nav_extensions,
+            working_papers => chrome.nav_working_papers,
             machine_surface_title => chrome.footer_machine_surface_title,
             family_prefix => chrome.footer_family_prefix,
             copyright => chrome.footer_copyright,
@@ -226,6 +392,8 @@ pub fn shell(
             nav_org_charts => chrome.nav_org_charts,
             nav_more => chrome.nav_more,
             nav_releases => chrome.nav_releases,
+            nav_extensions => chrome.nav_extensions,
+            nav_working_papers => chrome.nav_working_papers,
             nav_html => nav_html,
             tab_bar => tab_bar,
             page_title => page_title,
@@ -233,4 +401,85 @@ pub fn shell(
             footer_html => footer_html,
         })
         .expect("render shell.html failed")
+}
+
+#[cfg(test)]
+mod working_paper_tests {
+    use super::*;
+
+    #[test]
+    fn heading_id_is_set_on_the_heading_tag_itself_not_a_nested_anchor() {
+        let md = "## The Thesis\n\nSome body text.\n";
+        let rendered = render_working_paper(md);
+        assert!(
+            rendered.html.contains(r#"<h2 id="the-thesis">"#),
+            "expected id directly on the h2 tag, got: {}",
+            rendered.html
+        );
+        assert!(
+            !rendered.html.contains("class=\"anchor\""),
+            "no nested self-link anchor should exist at all"
+        );
+    }
+
+    #[test]
+    fn toc_includes_h2_only_excludes_back_matter_in_document_order() {
+        let md = "\
+# Title\n\n\
+## The Thesis\n\nBody.\n\n\
+### A subsection\n\nMore body.\n\n\
+## What This Changes\n\nBody.\n\n\
+## References\n\nSome refs.\n\n\
+## Contributors\n\nPrepared by Woodfine Management Corp.\n\
+";
+        let rendered = render_working_paper(md);
+        assert_eq!(
+            rendered.toc,
+            vec![
+                ("the-thesis".to_string(), "The Thesis".to_string()),
+                (
+                    "what-this-changes".to_string(),
+                    "What This Changes".to_string()
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn duplicate_heading_text_gets_anchorizer_style_suffixes() {
+        let md = "## Overview\n\nA.\n\n## Overview\n\nB.\n";
+        let rendered = render_working_paper(md);
+        assert_eq!(
+            rendered.toc,
+            vec![
+                ("overview".to_string(), "Overview".to_string()),
+                ("overview-1".to_string(), "Overview".to_string()),
+            ]
+        );
+        assert!(rendered.html.contains(r#"<h2 id="overview">"#));
+        assert!(rendered.html.contains(r#"<h2 id="overview-1">"#));
+    }
+
+    #[test]
+    fn plain_render_markdown_is_unaffected_no_ids_added() {
+        let out = render_markdown("## A Heading\n");
+        assert!(!out.contains("id="));
+    }
+
+    /// Real regression guard for the raw-string-delimiter bug found and fixed
+    /// 2026-09-23: `r#"..."#` prematurely closes on a literal `"#` inside the
+    /// content (`href="#..."` contains exactly that sequence). Confirms the
+    /// sidebar actually renders complete, well-formed anchor tags rather than
+    /// truncated/garbled markup — this specific defect was a *compile* error
+    /// (caught by `cargo build`, not by any runtime test), but this test
+    /// still documents the expected shape so a future edit can't reintroduce
+    /// a subtler version of the same class of bug silently.
+    #[test]
+    fn sidebar_renders_well_formed_anchor_tags() {
+        let toc = vec![("the-thesis".to_string(), "The Thesis".to_string())];
+        let sidebar = render_working_paper_sidebar(&toc);
+        assert!(sidebar.contains(r##"<a href="#the-thesis">The Thesis</a>"##));
+        assert!(sidebar.contains(r##"<a href="#top">Top of this paper</a>"##));
+        assert!(sidebar.contains(r#"<a class="wp-sidebar__back" href="/working-papers">"#));
+    }
 }

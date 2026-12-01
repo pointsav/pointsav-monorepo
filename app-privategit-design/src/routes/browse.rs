@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
 
 
@@ -216,7 +216,7 @@ async fn render_index(state: &AppState, lang: Lang) -> Html<String> {
             "Live from the token graph",
             "Paper — print &amp; compliance documents",
             "A regulated print document isn't a font choice — it's a rule weight, an ink color, and a page geometry, all versioned like every other token. This corner is bound to the real paper.primitive.color.ink and paper.primitive.rule.standard values below, not a screenshot.",
-            "Eleven document families — subscription agreements, prospectuses, financial reports, PDF-binder navigation, Mexico FIBRA trust &amp; prospectus — share this same rule-weight ladder.",
+            "Eleven document families — subscription agreements, prospectuses, financial reports, PDF-binder navigation, trust &amp; offering instruments — share this same rule-weight ladder.",
             "Writing — a versioned voice",
             "Seven registers, each a real token — not a style-guide sentence someone has to remember to apply.",
         ),
@@ -274,7 +274,7 @@ async fn render_index(state: &AppState, lang: Lang) -> Html<String> {
             "En vivo desde el grafo de tokens",
             "Paper — documentos impresos y de cumplimiento",
             "Un documento impreso regulado no es una elección de fuente — es un grosor de regla, un color de tinta y una geometría de página, todo versionado como cualquier otro token. Este rincón está vinculado a los valores reales de paper.primitive.color.ink y paper.primitive.rule.standard a continuación, no una captura de pantalla.",
-            "Once familias de documentos — acuerdos de suscripción, prospectos, informes financieros, navegación de carpetas PDF, fideicomiso y prospecto FIBRA de México — comparten esta misma escala de grosor de regla.",
+            "Once familias de documentos — acuerdos de suscripción, prospectos, informes financieros, navegación de carpetas PDF, instrumentos de fideicomiso y de colocación — comparten esta misma escala de grosor de regla.",
             "Writing — una voz versionada",
             "Siete registros, cada uno un token real — no una frase de guía de estilo que alguien tiene que recordar aplicar.",
         ),
@@ -446,7 +446,7 @@ async fn render_index(state: &AppState, lang: Lang) -> Html<String> {
         ),
         Lang::Es => (
             "Sistema de Diseño PointSav",
-            "Sistema de diseño de PointSav — tokens, componentes y documentación de investigación para la familia de productos PointSav/Woodfine, que abarca el lenguaje visual y los primitivos de interfaz de usuario.",
+            "Sistema de diseño de PointSav — tokens, componentes y documentación de investigación que abarcan el lenguaje visual y los primitivos de interfaz de usuario.",
             "/es",
         ),
     };
@@ -502,7 +502,7 @@ pub async fn tokens_gallery_page(State(state): State<AppState>) -> Html<String> 
         &state.component_groups,
         &state.site_origin,
         "Tokens — PointSav Design System",
-        "The PointSav Design System's token registry — primitive and theme-level DTCG tokens for the PointSav/Woodfine product family.",
+        "The PointSav Design System's token registry — primitive and theme-level DTCG tokens covering visual language and UI primitives.",
         "/tokens",
         &PageLang::en_only(),
         &nav_html,
@@ -560,12 +560,105 @@ pub async fn adoption_page(State(state): State<AppState>) -> Html<String> {
         &state.component_groups,
         &state.site_origin,
         "Adoption — PointSav Design System",
-        "Component adoption across the PointSav/Woodfine product family, grouped by consuming application, in the PointSav Design System registry.",
+        "Component adoption, grouped by consuming application, in the PointSav Design System registry.",
         "/adoption",
         &PageLang::en_only(),
         &nav_html,
         "",
         "Adoption",
+        &body,
+    ))
+}
+
+/// Phase 8 IA follow-up (2026-09-23, NEXT.md "Remaining follow-up work" items 1/4):
+/// clean top-level URLs for content that already lives at a nested vault path, matching
+/// the same low-risk alias pattern already proven by `/foundations` (mod.rs). A plain
+/// redirect, not a duplicate handler — the nested path stays the one real content
+/// source; these just give the mockup's flatter IA a working short URL. Permanent
+/// redirects since these are genuinely the page's real, permanent home now, not a
+/// temporary bounce.
+pub async fn paper_redirect() -> Redirect {
+    Redirect::permanent("/paper/paper/overview")
+}
+pub async fn writing_redirect() -> Redirect {
+    Redirect::permanent("/writing/writing/overview")
+}
+pub async fn releases_redirect() -> Redirect {
+    Redirect::permanent("/releases/changelog/overview")
+}
+pub async fn install_redirect() -> Redirect {
+    Redirect::permanent("/developing/install/overview")
+}
+pub async fn agents_redirect() -> Redirect {
+    Redirect::permanent("/developing/mcp/overview")
+}
+
+/// GET /working-papers — the JOURNAL corpus index. Added 2026-09-15 as part of
+/// project-editorial's `/working-papers` rendering bootstrap
+/// (BRIEF-journal-research-rendering.md). A dedicated top-level route, same
+/// pattern as `adoption_page` above — the generic `/:section/:slug` pattern
+/// requires a slug, so a bare per-section index needs its own handler. No
+/// content exists yet (project-design's own 3 accepted-in-principle topics are
+/// still pending) — renders a real, honest empty state rather than a stub;
+/// swap in a real listing once papers land in vault/working-papers/.
+pub async fn working_papers_index(State(state): State<AppState>) -> Html<String> {
+    let slugs = vault::discover_nav(&state.vault)
+        .get("working-papers")
+        .cloned()
+        .unwrap_or_default();
+
+    let body = if slugs.is_empty() {
+        String::from(
+            "<div class=\"empty-state\"><p>No working papers published yet on \
+             design.pointsav.com. This series is a numbered, institutional-authorship \
+             working-paper archive — see \
+             <a href=\"https://home.pointsav.com/working-papers\">home.pointsav.com</a> \
+             or <a href=\"https://software.pointsav.com/working-papers\">software.pointsav.com</a> \
+             for papers already published elsewhere in the family.</p></div>",
+        )
+    } else {
+        // Read each paper's real title/subtitle from its own frontmatter rather than
+        // deriving a label from the slug (vault::to_title) -- journal-v2 papers carry a
+        // real, editorially-written title and subtitle, and every other /working-papers
+        // site in the family lists papers by that real title, not a slug-cased guess.
+        let mut items = String::new();
+        for slug in &slugs {
+            let path = state.vault.join("working-papers").join(format!("{slug}.md"));
+            let (title, subtitle) = match fs::read_to_string(&path) {
+                Ok(raw) => {
+                    let (fm, _) = vault::parse_frontmatter(&raw);
+                    (
+                        fm.get("title").cloned().unwrap_or_else(|| vault::to_title(slug)),
+                        fm.get("subtitle").cloned().unwrap_or_default(),
+                    )
+                }
+                Err(_) => (vault::to_title(slug), String::new()),
+            };
+            items.push_str(&format!(
+                "<div class=\"working-paper-item\"><a href=\"/working-papers/{slug}\"><strong>{title}</strong></a>{sub}</div>",
+                sub = if subtitle.is_empty() {
+                    String::new()
+                } else {
+                    format!("<p class=\"working-paper-subtitle\">{subtitle}</p>")
+                }
+            ));
+        }
+        items
+    };
+
+    let nav_html = render::render_nav(&state.env, &state.component_groups, "", "");
+    Html(render::shell(
+        &state.env,
+        &state.vault,
+        &state.component_groups,
+        &state.site_origin,
+        "Working Papers — PointSav Design System",
+        "The numbered working-paper series for design.pointsav.com.",
+        "/working-papers",
+        &PageLang::en_only(),
+        &nav_html,
+        "",
+        "Working Papers",
         &body,
     ))
 }
@@ -646,8 +739,48 @@ pub async fn item_tab(
     };
 
     let (frontmatter, body) = vault::parse_frontmatter(&raw);
-    let schema_type = schema::detect(&frontmatter);
-    let mut content = schema::render(schema_type, &frontmatter, &body);
+
+    // working-papers (2026-09-23, project-editorial): a dedicated render path
+    // rather than routing through `schema::render` — the JOURNAL corpus needs
+    // real per-section heading `id`s (for the sidebar TOC) that
+    // `render_markdown`/the existing `schema::*` renderers don't produce, and
+    // `schema::research` is a different, unrelated, gated content type (see
+    // GATED_SECTIONS in vault.rs) this must not be confused with. Also fixes a
+    // real, if minor, pre-existing bug for this section specifically: `label`
+    // below was always `vault::to_title(&slug)` — a slug-derived guess — which
+    // is visibly wrong for a working paper (e.g. "token-contracts-for-
+    // regulated-disclosure" vs. the real title "The Shape of a Regulated
+    // Document Is Data"). Uses the frontmatter `title` instead when present.
+    let is_working_paper = section == "working-papers";
+    let rendered_wp = if is_working_paper {
+        Some(render::render_working_paper(&body))
+    } else {
+        None
+    };
+    let mut content = if let Some(rwp) = &rendered_wp {
+        // No separate `#top` marker here, deliberately — unlike bim.woodfinegroup.com
+        // and home.*, this crate's title (`<h1 class="page-title">`) is rendered by
+        // shell.html OUTSIDE this `content` string, as a flex sibling of `.content`
+        // within the SAME scrolling container (`.main { overflow-y: auto }` —
+        // verified directly in static/portal.css, `.site-header` sits in `body`,
+        // a flex sibling of `.layout`/`.main`, never overlaying scrolled content —
+        // so item 11/16's sticky-header-covers-the-anchor bug class does not apply
+        // to this crate's architecture at all). A `#top` div placed at the START of
+        // `content` would still sit AFTER the title in document order, reproducing
+        // exactly the bug bim.woodfinegroup.com had (the anchor jump reveals
+        // everything from `#top` down, pushing the title — which precedes it —
+        // off-screen above). The correct target is the title element itself, so
+        // `templates/shell.html` sets `id="top"` directly on `<h1 class="page-title">`
+        // — "Top of this paper" then reveals the title exactly as intended.
+        let sidebar = render::render_working_paper_sidebar(&rwp.toc);
+        format!(
+            r#"<div class="wp-layout working-papers-print-root">{sidebar}<div class="wp-body">{}</div></div>"#,
+            rwp.html
+        )
+    } else {
+        let schema_type = schema::detect(&frontmatter);
+        schema::render(schema_type, &frontmatter, &body)
+    };
 
     // P1.1 — live component preview (recipe.json variants, sandboxed via iframe).
     // Phase 3 — origin + freshness meta badges, ahead of the preview.
@@ -663,7 +796,14 @@ pub async fn item_tab(
 
     let nav_html = render::render_nav(&state.env, &state.component_groups, &section, &slug);
     let tab_bar = render::render_tab_bar(&state.env, &section, &slug, &tabs, &tab);
-    let label = vault::to_title(&slug);
+    let label = if is_working_paper {
+        frontmatter
+            .get("title")
+            .cloned()
+            .unwrap_or_else(|| vault::to_title(&slug))
+    } else {
+        vault::to_title(&slug)
+    };
 
     // P2.2 — breadcrumb wayfinding (Home > Section > Item), especially useful in the
     // mobile drawer where the sidebar is collapsed by default.
@@ -687,7 +827,7 @@ pub async fn item_tab(
         .cloned()
         .unwrap_or_else(|| {
             format!(
-                "{label} — {} in the PointSav Design System registry for the PointSav/Woodfine product family.",
+                "{label} — {} in the PointSav Design System registry.",
                 vault::to_title(&section)
             )
         });

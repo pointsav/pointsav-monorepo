@@ -1,0 +1,353 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
+ */
+
+/* PointSav Design System tokens — --ps-* custom properties.
+   HAND-MAINTAINED (build.rs appends this verbatim after ../tokens/vault-source.css
+   to produce static/tokens.css — see build.rs's own header for the generation
+   pipeline). This is the file to edit; static/tokens.css itself is generated.
+
+   Reconciled 2026-07-03 (Phase 1, hyperscaler-tier initiative) to this project's own
+   ratified DTCG primitives (pointsav-design-system/dtcg-vault/tokens/primitive.json +
+   themes/pointsav-brand.json), replacing values that had drifted to a competing
+   product's literal hex values — a doctrine violation, not a style choice (see commit
+   18b1764, 2026-04-28: "original hex values... Inter, no borrowed font"). Every value
+   below traces to a real primitive/semantic token in that vault; none are invented.
+   Consuming rules use var(--ps-*); future tenant themes swap this file only.
+   Live-audit finding (2026-08-04): the 2026-07-03 fix corrected every value here but
+   left the property NAMES on the old --cds-* prefix (a competing product's own
+   custom-property convention) -- every page on the live site was still carrying that
+   fingerprint in its rendered CSS, not just in docs. Renamed --cds-* -> --ps-* across
+   this file, portal.css, edit.js, and browse.rs's hardcoded homepage sample in one
+   pass; no values changed.
+
+   Build-time-generation fix (2026-09-07): the vault's own canonical-id rename
+   (2026-07-24, adding -primitive-/-theme-semantic-/-theme-dark- prefixing) left this
+   hand-maintained file drifted from the vault's real current var NAMES a 3rd/4th time
+   (see Command's 2026-08-24/22 relayed finding). Rather than a 4th hand-reconciliation
+   pass, the concepts below with a value-CONFIRMED match on both light and dark sides
+   (checked directly against dtcg-vault/exports/tokens.css 2026-09-07, not assumed) now
+   alias the vendored canonical name in ../tokens/vault-source.css instead of carrying a
+   duplicated literal — see each one's own comment below. This keeps every consumer's
+   var(--ps-text-primary) etc. call site completely unchanged (no rename sweep across
+   portal.css/edit.js/browse.rs) while eliminating the possibility of THOSE 8 concepts
+   drifting again: the value now lives in exactly one file.
+
+   Several other concepts were checked against the same export and found to genuinely
+   DIFFER in value from the vault's current canonical token (not just a naming
+   difference) -- these are flagged individually below and deliberately left as
+   hand-set literals, NOT silently changed to match the vault, since that would be a
+   live visual change on design.pointsav.com without a design sign-off. See NEXT.md
+   for the follow-up item requesting that sign-off. */
+
+/* Self-hosted fonts — Inter (body, per founding doctrine) and JetBrains Mono (code).
+   Both SIL OFL 1.1; licence text ships alongside at fonts/{Inter,JetBrainsMono}-OFL.txt.
+   No CDN dependency — files are served from this app's own /static/fonts/. Replaces the
+   "IBM Plex Sans/Mono" declarations that were never actually loaded (no @font-face existed
+   at all before this). */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url('fonts/inter-300.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('fonts/inter-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('fonts/inter-500.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('fonts/inter-600.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('fonts/inter-700.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('fonts/jetbrains-mono-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('fonts/jetbrains-mono-700.woff2') format('woff2');
+}
+
+:root {
+  /* Semantic color — mapped from dtcg-vault/themes/pointsav-brand.json.
+     FLAGGED 2026-09-07: --ps-background/--ps-layer/--ps-border-subtle/--ps-border-strong
+     all match the vault's theme-semantic-surface-base/-subtle/border-subtle/border-strong
+     on the LIGHT side, but NOT on the dark side (see [data-theme="dark"] block below for
+     the specific mismatched values) -- kept as literals, not aliased, since aliasing only
+     the light half would leave the pair internally inconsistent. --ps-border-strong
+     additionally mismatches even on the light side (vault now uses neutral-50 #878d99,
+     this file uses neutral-40 #aab0bb) -- not just a dark-side gap. */
+  --ps-background: #ffffff;        /* surface-base       -> color.white */
+  --ps-layer: #f5f6f8;             /* surface-subtle      -> color.neutral-10 */
+  --ps-border-subtle: #e6e8ec;     /* border-subtle       -> color.neutral-20 */
+  --ps-border-strong: #aab0bb;     /* border-strong       -> color.neutral-40 */
+  --ps-text-primary: var(--ps-theme-semantic-ink-primary); /* GENERATED alias 2026-09-07 —
+                                       vault value confirmed identical on both light
+                                       (#0e0f12) and dark (#f5f6f8) sides; see
+                                       ../tokens/vault-source.css */
+  /* FLAGGED 2026-09-07: --ps-text-secondary matches the vault's theme-semantic-ink-secondary
+     on the light side (#4a4f59, neutral-70) but not on dark (vault: #aab0bb neutral-40;
+     this file: #cdd1d8 neutral-30) — kept literal, not aliased. */
+  --ps-text-secondary: #4a4f59;    /* ink-secondary       -> color.neutral-70 */
+  --ps-text-tertiary: #666c78;     /* (no distinct semantic token) -> color.neutral-60 */
+  --ps-link-primary: #234ed8;      /* was a third, orphan "brand blue" (#0e3a66) —
+                                        reconciled to interactive-primary, the vault's
+                                        one documented action/link color. Not aliased to
+                                        the vault's interactive-primary token (see below) —
+                                        same unresolved dark-side gap applies here since
+                                        this value is deliberately kept in lockstep with
+                                        --ps-interactive. */
+  /* FLAGGED 2026-09-07: --ps-interactive matches the vault's theme-semantic-interactive-primary
+     on the light side (#234ed8, primary-60), but the vault's OWN dark-mode value for this
+     concept is also primary-60 (#234ed8, unchanged from light) -- while this file
+     deliberately uses primary-40 (#7392ff) in dark mode for WCAG contrast reasons (see
+     dark-mode comment below). This is a real, reasoned divergence from the vault's current
+     dark-theme value, not a bug — flagging rather than silently overriding a deliberate
+     accessibility decision. */
+  --ps-interactive: #234ed8;       /* interactive-primary -> color.primary-60 */
+  --ps-focus: var(--ps-theme-semantic-focus-ring); /* GENERATED alias 2026-09-07 — vault
+                                       value confirmed identical on both light (#234ed8)
+                                       and dark (#7392ff) sides; see ../tokens/vault-source.css.
+                                       (Note: focus-ring uses primary-40 in the vault's own
+                                       dark theme even though interactive-primary above does
+                                       not — an inconsistency in the vault itself between
+                                       these two concepts, not introduced here.) */
+  --ps-background-brand: #ffffff;  /* v3 masthead fix (2026-07-16): was #0e0f12 (the
+                                        old, pre-v3 dark masthead) — the approved v3
+                                        mockup's :root uses a white masthead in light
+                                        theme (shared.css:106, "was #0e0f12 site-wide").
+                                        This single stale value was the actual root
+                                        cause of "still looks like the old nav" —
+                                        confirmed via a real CSS-value diff audit, not
+                                        a missing-feature bug. No vault equivalent —
+                                        genuinely local (masthead-specific, not a
+                                        generic surface/ink concept). */
+  --ps-selected-background: #eef3ff; /* -> color.primary-10 (no dedicated "selected"
+                                        semantic token in the vault — local concept,
+                                        value happens to equal primary-10) */
+  --ps-selected-text: #173ab1;     /* -> color.primary-70 (distinct from plain links;
+                                        no dedicated vault semantic token for this
+                                        concept — not aliased to interactive-primary-hover,
+                                        which coincidentally shares this value but means
+                                        something different) */
+  --ps-sidebar-bg: #f5f6f8;        /* surface-subtle      -> color.neutral-10 (kept local
+                                        rather than aliased to --ps-layer's target — see
+                                        --ps-layer's own flag above) */
+
+  /* Interactive tonal range (Part D, 2026-07-04) — --ps-interactive was doing every job
+     at once (focus ring, CTA fill, tab underline, hover) with zero tonal variation. These
+     give hover/quiet-background states their own ratified step instead of reusing the
+     exact same hex for everything. Matches home.pointsav.com's own [data-brand="pointsav"]
+     theme, which independently arrived at primary-50 for hover on large solid fills.
+     FLAGGED 2026-09-07: the vault's own theme-semantic-interactive-primary-hover is
+     primary-70 (#173ab1), not primary-50 — this file's primary-50 choice is deliberate
+     (see comment above), not migrated. */
+  --ps-interactive-hover: #3f6cf2; /* -> color.primary-50 */
+  --ps-surface-tint: #eef3ff;      /* -> color.primary-10 (same value as selected-background;
+                                        named separately since the use case — a quiet
+                                        on-brand background, not a selection state — differs) */
+
+  /* Semantic status colors (Part D) — replace hardcoded hex literals in badge CSS
+     (.schema-badge--token, .schema-badge--research, .component-origin-badge) that bypassed
+     --ps-* entirely; .schema-badge--bundle's invented #f2e8ff/#6929c4 violet (no primitive
+     backing at all) is replaced with a tinted primary pairing instead of a new invented hue. */
+  /* positive/caution text fixed 2026-07-15 (real WCAG AA failures found during the
+     pointsav-design-system token-compliance audit -- 4.33:1 and 3.72:1 against
+     their own tinted backgrounds, same underlying color-scale regression found and
+     fixed in that repo's badge component). critical-text was already compliant
+     (critical-60, 6.32:1) and needed no change. */
+  /* FLAGGED 2026-09-07: the *-bg tokens below match the vault's corresponding
+     theme-semantic-support-*-bg on the light side, but the vault's dark-mode values for
+     these bg tokens are very different (much darker/desaturated, e.g. vault dark
+     critical-bg #3d1515 vs this file's #7d1414) — this file's dark mode deliberately
+     inverts to a bold/saturated background with light text, the vault's dark theme uses
+     a near-black tinted background instead. Real design divergence, not migrated. The
+     *-text tokens (positive/caution/critical) DID get a clean match on both sides — see
+     their aliases below. */
+  --ps-positive-bg: #e8f6ed;    /* -> color.positive-10 */
+  --ps-positive-text: var(--ps-theme-semantic-support-positive); /* GENERATED alias
+                                       2026-09-07 — vault value confirmed identical on
+                                       both light (#16602b) and dark (#9fdaae) sides */
+  --ps-caution-bg: #fff5e1;     /* -> color.caution-10 */
+  --ps-caution-text: var(--ps-theme-semantic-support-caution); /* GENERATED alias
+                                       2026-09-07 — vault value confirmed identical on
+                                       both light (#7a520a) and dark (#f5cd7a) sides */
+  --ps-critical-bg: #fceaea;    /* -> color.critical-10 */
+  --ps-critical-text: var(--ps-theme-semantic-support-critical); /* GENERATED alias
+                                       2026-09-07 — vault value confirmed identical on
+                                       both light (#a52323) and dark (#f0a3a3) sides */
+
+  /* Type scale (P1.4 — dogfood the site's own tokens instead of hardcoded literals).
+     No vault equivalent exists for any of these — the vault's DTCG typography/motion
+     groups emit composite $value objects (font-stack / cubic-bezier definitions) that
+     the vault's own generator explicitly skips from its CSS output (JSON-only, no
+     custom-property shorthand); confirmed 2026-09-07 by reading bin/generate-tokens-
+     export.py directly, not assumed. Genuinely local to this app's UI. */
+  --ps-type-label: 0.75rem; /* was 0.6875rem (11px) — bumped for legibility (P2.6) */
+  --ps-type-body-sm: 0.75rem;
+  --ps-type-body: 0.875rem;
+  --ps-type-body-lg: 1rem;
+  --ps-type-heading: 1.25rem;
+  /* Fluid across the viewport range (P2.7) — mirrors home.pointsav.com's proven
+     clamp()-based scaling instead of a hard per-breakpoint step. */
+  --ps-type-title: clamp(1.5rem, 1.3rem + 1vw, 1.75rem);
+  /* Range widened 2026-07-04 (Part D) to match the home hero's actual screenshot-verified
+     size instead of maintaining two divergent "big heading" values — the hero previously
+     hardcoded its own clamp() literal here instead of consuming this token. */
+  --ps-type-display: clamp(1.75rem, 1.3rem + 1.8vw, 2.5rem);
+  --ps-font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --ps-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  /* Added 2026-07-16 (nav-heading fix) — matches the mockup's real, deliberate
+     choice (shared.css:138): Source Serif 4, scoped to .site-header__wordmark only
+     (Phase 3b of the mockup's own history reverted it off h1/h2 site-wide — a
+     second UI-facing type family read as editorial/magazine, not "seasoned
+     enterprise," for anything beyond the one masthead heading). */
+  --ps-font-display: 'Source Serif 4', 'Serif Fallback', Georgia, serif;
+
+  /* Spacing — full 13-step scale. GENERATED aliases 2026-09-07: values confirmed
+     identical to dtcg-vault primitive.json `size.space-*` (renumbered 2026-07-03;
+     previous numbering skipped steps and didn't match the vault's own ratified scale —
+     no visual change, existing consumers remapped to the correct step for the same
+     pixel value); now sourced from ../tokens/vault-source.css instead of a duplicated
+     literal, closing the exact class of drift this file's own 2026-07-03 fix had to
+     repair by hand. */
+  --ps-space-1: var(--ps-primitive-size-space-1);   /* 2px  — hairline gutter */
+  --ps-space-2: var(--ps-primitive-size-space-2);   /* 4px */
+  --ps-space-3: var(--ps-primitive-size-space-3);   /* 8px  — paragraph rhythm floor */
+  --ps-space-4: var(--ps-primitive-size-space-4);   /* 12px */
+  --ps-space-5: var(--ps-primitive-size-space-5);   /* 16px — body grid unit */
+  --ps-space-6: var(--ps-primitive-size-space-6);   /* 24px */
+  --ps-space-7: var(--ps-primitive-size-space-7);   /* 32px — section gutter */
+  --ps-space-8: var(--ps-primitive-size-space-8);   /* 40px */
+  --ps-space-9: var(--ps-primitive-size-space-9);   /* 48px */
+  --ps-space-10: var(--ps-primitive-size-space-10); /* 64px — major section */
+  --ps-space-11: var(--ps-primitive-size-space-11); /* 80px */
+  --ps-space-12: var(--ps-primitive-size-space-12); /* 96px */
+  --ps-space-13: var(--ps-primitive-size-space-13); /* 160px — hero spacing */
+
+  /* Radius — GENERATED aliases 2026-09-07: matches dtcg-vault primitive.json
+     `border.corner-*` (same values; "radius" here vs. "corner" there is a naming
+     difference only, confirmed 2026-09-07 — this was one of the 48 "unmatched by
+     name" tokens Command's suffix-matching flagged, now resolved). */
+  --ps-radius-sm: var(--ps-primitive-border-corner-1);  /* 2px — chip, badge */
+  --ps-radius-md: var(--ps-primitive-border-corner-2);  /* 4px — button, input, card default */
+  --ps-radius-lg: var(--ps-primitive-border-corner-3);  /* 8px — surface, dialog */
+  --ps-radius: var(--ps-radius-md); /* alias — existing consumers unchanged */
+
+  /* Elevation — new (Phase 1 gap: previously zero shadow tokens, one hardcoded literal).
+     Shadow color derived from ink-primary (neutral-100, #0e0f12), not a generic black,
+     so it stays a PointSav-specific value rather than a CSS default.
+     FLAGGED 2026-09-07: the vault has its own primitive.elevation.shadow-subtle-up/-down
+     pair (rgba(0,0,0,0.05), a 2-step up/down model), structurally different from this
+     file's 3-step 1/2/3 magnitude model (cards/dropdowns/modals) and a different base
+     color entirely — not a naming difference, a different shadow SYSTEM. Not migrated;
+     these stay as-is pending a real design decision on which shadow model to standardize
+     on (see NEXT.md). */
+  --ps-elevation-1: 0 1px 2px rgba(14, 15, 18, 0.06);   /* cards, resting surfaces */
+  --ps-elevation-2: 0 4px 12px rgba(14, 15, 18, 0.12);  /* dropdowns, popovers */
+  --ps-elevation-3: 0 8px 24px rgba(14, 15, 18, 0.18);  /* modals, dialogs */
+
+  /* Motion — GENERATED alias for --ps-duration-hero 2026-09-07 (value confirmed
+     identical to primitive.duration.speed-6, "Deliberate — hero animation"; sourced
+     from ../tokens/vault-source.css now). --ps-ease-display has no vault CSS-var
+     equivalent (composite cubicBezier $value, skipped by the vault's own generator —
+     see the Type scale comment above) — stays a local literal, still traceable to
+     primitive.motion.ease-display ("Expressive interaction — toasts, modals, hero"). */
+  --ps-duration-hero: var(--ps-primitive-duration-speed-6);
+  --ps-ease-display: cubic-bezier(0.4, 0.14, 0.3, 1.0);
+
+  /* Layout — new. Header height promoted from a literal in portal.css so it
+     isn't duplicated between the header rule and any layout math. No vault
+     equivalent — genuinely local to this app's own layout. */
+  --ps-header-height: 48px;
+
+  /* Icon — new (Phase 1 gap: no icon-system tokens existed at all). No vault
+     equivalent — genuinely local to this app's own icon system. */
+  --ps-icon-size-sm: 1rem;      /* 16px */
+  --ps-icon-size-md: 1.25rem;   /* 20px */
+  --ps-icon-size-lg: 1.5rem;    /* 24px */
+  --ps-icon-color: var(--ps-text-secondary);
+  --ps-icon-color-interactive: var(--ps-interactive);
+
+  /* Footer (P1.3) — echoes --ps-* family, resolves to existing primitives.
+     FLAGGED 2026-09-07: the vault DOES have its own dedicated primitive.footer.{bg,fg,
+     divider} tokens, but with completely different values (an OKLCH dark-navy palette —
+     oklch(16% 0.06 250) etc. — vs. this file's reuse of the neutral --ps-layer/
+     --ps-text-secondary greys). Adopting the vault's footer tokens as-is would visibly
+     turn the live footer dark navy — a real design change, not a drift fix. Left
+     un-migrated pending a design decision (see NEXT.md). */
+  --ps-footer-bg: var(--ps-layer);
+  --ps-footer-ink: var(--ps-text-secondary);
+  --ps-footer-ink-muted: var(--ps-text-tertiary);
+  --ps-footer-link: var(--ps-link-primary);
+  --ps-footer-link-hover: var(--ps-interactive);
+  --ps-footer-rule: 1px solid var(--ps-border-subtle);
+  --ps-footer-legal-size: 0.75rem;
+  --ps-footer-heading-size: 0.6875rem;
+  --ps-footer-pad-y: 3rem;
+  --ps-footer-gutter: clamp(1rem, 0.5rem + 2.5vw, 2rem);
+}
+
+/* Dark mode (P2) — explicit data-theme, set inline in <head> before paint.
+   Reconciled 2026-07-03 alongside light mode — same vault primitives, dark-appropriate
+   steps (lighter neutrals for text/borders, primary-40 for interactive/focus/links since
+   it reads with sufficient contrast against a dark ground; primary-60 would not).
+   See the light-mode :root block above for per-token FLAGGED/GENERATED status —
+   the same disposition applies to each token's dark-mode counterpart below. */
+[data-theme="dark"] {
+  --ps-background: #0e0f12;        /* color.neutral-100 */
+  --ps-layer: #1f2125;             /* color.neutral-90 */
+  --ps-border-subtle: #33373e;     /* color.neutral-80 */
+  --ps-border-strong: #666c78;     /* color.neutral-60 */
+  /* --ps-text-primary aliased above (:root) — a single --ps-theme-semantic-ink-primary
+     definition covers both themes since ../tokens/vault-source.css redefines it under
+     its own [data-theme="dark"] block; no separate override needed here. */
+  --ps-text-secondary: #cdd1d8;    /* color.neutral-30 */
+  --ps-text-tertiary: #aab0bb;     /* color.neutral-40 */
+  --ps-link-primary: #7392ff;      /* color.primary-40 */
+  --ps-interactive: #7392ff;       /* color.primary-40 */
+  /* --ps-focus aliased above (:root) — see note on --ps-text-primary. */
+  --ps-background-brand: #0e0f12;  /* v3 masthead fix (2026-07-16): was #000000 —
+                                        the mockup's dark theme keeps #0e0f12 ("dark
+                                        masthead — unchanged from live", shared.css:220),
+                                        distinct from real's prior pure-black value. */
+  --ps-selected-background: #04165a; /* color.primary-90 */
+  --ps-selected-text: #7392ff;     /* color.primary-40 */
+  --ps-sidebar-bg: #1f2125;        /* color.neutral-90 */
+
+  --ps-interactive-hover: #a6bcff; /* color.primary-30 — lighter for dark-ground hover */
+  --ps-surface-tint: #04165a;      /* color.primary-90 */
+  --ps-positive-bg: #16602b;    /* color.positive-70 */
+  /* --ps-positive-text/--ps-caution-text/--ps-critical-text aliased above (:root) —
+     see note on --ps-text-primary. */
+  --ps-caution-bg: #7a520a;     /* color.caution-70 */
+  --ps-critical-bg: #7d1414;    /* color.critical-70 */
+}

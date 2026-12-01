@@ -1,10 +1,11 @@
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
 
 
 mod component_meta;
 mod component_preview;
 mod config;
+mod embedded;
 mod i18n;
 mod mcp;
 mod render;
@@ -24,6 +25,7 @@ use tokio::{
 use tower_http::compression::CompressionLayer;
 
 use config::Config;
+use embedded::{asset_url, EmbeddedTemplates};
 use state::AppState;
 use vault::SECTIONS;
 
@@ -114,8 +116,17 @@ async fn main() {
     eprintln!("app-privategit-design edit token: {}", edit_token);
 
     let mut jinja = Environment::new();
-    jinja.set_loader(path_loader(&cfg.templates_dir));
+    match &cfg.templates_dir {
+        Some(dir) => jinja.set_loader(path_loader(dir)),
+        None => jinja.set_loader(|name: &str| -> Result<Option<String>, minijinja::Error> {
+            Ok(EmbeddedTemplates::get(name).map(|f| String::from_utf8_lossy(&f.data).into_owned()))
+        }),
+    }
     jinja.add_filter("to_title", |s: String| -> String { vault::to_title(&s) });
+    let static_dir_for_asset_url = cfg.static_dir.clone();
+    jinja.add_function("asset_url", move |path: String| -> String {
+        asset_url(&path, static_dir_for_asset_url.as_deref())
+    });
     let env = Arc::new(jinja);
 
     let state = AppState {

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
 
 
@@ -134,6 +134,16 @@ pub const SECTIONS: &[(&str, &str, Layout)] = &[
     ("releases", "overview", Layout::Flat),
     ("paper", "overview", Layout::Flat),
     ("writing", "overview", Layout::Flat),
+    // Added 2026-09-15 (project-editorial's /working-papers bootstrap,
+    // BRIEF-journal-research-rendering.md). The JOURNAL corpus — distinct from
+    // `research/` above, which is pre-decision internal working material gated
+    // from public reach (see GATED_SECTIONS below); working-papers is the public,
+    // institutional-authorship numbered series. Flat: each paper is one file,
+    // `vault/working-papers/<slug>.md`, no sub-tabs. No content exists yet —
+    // project-design's own 3 accepted-in-principle topics are still pending —
+    // this registers the section and its `/working-papers` route ahead of that
+    // content landing, so the site doesn't need a second build pass later.
+    ("working-papers", "overview", Layout::Flat),
 ];
 
 pub fn default_tab(section: &str) -> &'static str {

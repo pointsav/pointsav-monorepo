@@ -1,5 +1,5 @@
 <!--
-  SPDX-License-Identifier: FSL-1.1-ALv2
+  SPDX-License-Identifier: Apache-2.0
   SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
 -->
 
@@ -32,9 +32,9 @@
 <script type="application/ld+json">
 {{ json_ld | safe }}
 </script>
-<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-<link rel="stylesheet" href="/static/tokens.css">
-<link rel="stylesheet" href="/static/portal.css">
+<link rel="icon" type="image/svg+xml" href="{{ asset_url("favicon.svg") }}">
+<link rel="stylesheet" href="{{ asset_url("tokens.css") }}">
+<link rel="stylesheet" href="{{ asset_url("portal.css") }}">
 <script>
 (function(){var t=localStorage.getItem('design_theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.setAttribute('data-theme',t);})();
 </script>
@@ -45,7 +45,7 @@
 <div class="site-header__inner">
 <a href="/" class="site-header__wordmark">PointSav Design System</a>
 <nav class="site-nav" aria-label="Primary">
-<a href="/tokens">{{ nav_tokens }}</a>
+<a href="/foundations">{{ nav_tokens }}</a>
 <a href="/components/button/usage">{{ nav_components }}</a>
 <!-- Restructured 2026-07-16 (IA coherence audit, Opus): the old single "More"
      dropdown grouped 5 unrelated domains (Guidelines/Elements/Adoption/Agents/
@@ -69,14 +69,16 @@
 <a href="/products/org-charts/overview">{{ nav_org_charts }}</a>
 </div>
 </details>
-<a href="/writing/writing/overview">{{ nav_writing }}</a>
-<a href="/paper/paper/overview">{{ nav_paper }}</a>
+<a href="/writing">{{ nav_writing }}</a>
+<a href="/paper">{{ nav_paper }}</a>
+<a href="/working-papers">{{ nav_working_papers }}</a>
 <details class="site-nav__dropdown">
 <summary aria-controls="site-nav-develop-panel">{{ nav_more }}</summary>
 <div class="site-nav__dropdown-panel" id="site-nav-develop-panel" role="group" aria-label="{{ nav_more }}">
-<a href="/developing/install/overview">{{ nav_adoption }}</a>
-<a href="/developing/mcp/overview">{{ nav_agents }}</a>
-<a href="/releases/changelog/overview">{{ nav_releases }}</a>
+<a href="/install">{{ nav_adoption }}</a>
+<a href="/agents">{{ nav_agents }}</a>
+<a href="/releases">{{ nav_releases }}</a>
+<a href="/extensions">{{ nav_extensions }}</a>
 </div>
 </details>
 </nav>
@@ -134,7 +136,7 @@
 {% if nav_html %}<nav class="sidebar" aria-label="{% if path == '/tokens' %}Token tiers{% else %}Components{% endif %}">{{ nav_html | safe }}</nav>{% endif %}
 <main class="main" id="main-content">
 {{ tab_bar | safe }}
-{% if page_title %}<h1 class="page-title">{{ page_title }}</h1>
+{% if page_title %}<h1 class="page-title" id="top">{{ page_title }}</h1>
 {% endif %}
 <div class="content">{{ content | safe }}</div>
 {{ footer_html | safe }}
@@ -157,12 +159,12 @@ _es.onmessage=function(e){var n=document.querySelector('nav.sidebar');if(n)n.inn
 })();
 </script>
 {% endif %}
-<script defer src="/static/nav-dropdown.js"></script>
-<script defer src="/static/drawer.js"></script>
-<script defer src="/static/edit.js"></script><script defer src="/static/tokens-gallery.js"></script>
-<script defer src="/static/tokens-scrollspy.js"></script>
-<script defer src="/static/code-copy.js"></script>
-<script defer src="/static/search.js"></script>
-<script defer src="/static/theme-toggle.js"></script>
+<script defer src="{{ asset_url("nav-dropdown.js") }}"></script>
+<script defer src="{{ asset_url("drawer.js") }}"></script>
+<script defer src="{{ asset_url("edit.js") }}"></script><script defer src="{{ asset_url("tokens-gallery.js") }}"></script>
+<script defer src="{{ asset_url("tokens-scrollspy.js") }}"></script>
+<script defer src="{{ asset_url("code-copy.js") }}"></script>
+<script defer src="{{ asset_url("search.js") }}"></script>
+<script defer src="{{ asset_url("theme-toggle.js") }}"></script>
 </body>
 </html>

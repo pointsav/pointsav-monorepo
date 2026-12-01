@@ -1,0 +1,77 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
+ *
+ * VENDORED, NOT HAND-EDITED. Verbatim subset of pointsav-design-system's
+ * dtcg-vault/exports/tokens.css (the vault's own build-time-generated CSS,
+ * bin/generate-tokens-export.py) -- exactly the leaf tokens this crate's
+ * static/tokens.css currently has a REAL, value-confirmed match for. Every
+ * name and value below is copy-pasted from that export, not re-derived or
+ * approximated.
+ *
+ * Why vendored instead of read live at build time: pointsav-design-system
+ * is a sibling checkout in THIS local dev workspace only -- a canonical
+ * clone of pointsav-monorepo (CI, a customer's own checkout) has no
+ * guarantee that repo sits at any particular relative path, so build.rs
+ * must not depend on reading outside this crate's own directory. Re-sync
+ * this file (manually, via scripts/sync-vault-tokens.sh) whenever the vault
+ * changes one of these specific tokens -- a stale copy here is now an
+ * explicit, diffable file, not a silent 3rd/4th-round hand-transcription
+ * drift like the incidents this fix replaces.
+ *
+ * Vendored: 2026-09-07, from pointsav-design-system dtcg-vault export
+ * manifest contentHash 09d29a2f9d9e3c09bc9e7d44b74d70e0e2643d389d891ba1d27adcc5971ece07
+ * (dtcg-vault/exports/tokens.manifest.json, generatorVersion 2). Re-verified
+ * against a second regeneration the same day (hash changed due to an
+ * unrelated paper-pillar edit) -- all 8 tokens below confirmed unaffected.
+ *
+ * Only 8 of static/tokens.css's ~35 semantic concepts had a value-confirmed
+ * match on BOTH the light AND dark side against this export (checked
+ * 2026-09-07, not assumed) -- those 8 are vendored here. Everything else
+ * either has no vault equivalent at all, or the vault's current value
+ * genuinely differs from what's live today (a real design divergence, not
+ * a naming difference) -- those stay in static/theme-local-overrides.css
+ * with a comment explaining why each one was NOT migrated. See that file's
+ * header for the full account.
+ */
+
+:root {
+  /* Primitive: spacing scale (identical values pre/post 2026-07-24 canonical-id rename) */
+  --ps-primitive-size-space-1: 0.125rem;
+  --ps-primitive-size-space-2: 0.25rem;
+  --ps-primitive-size-space-3: 0.5rem;
+  --ps-primitive-size-space-4: 0.75rem;
+  --ps-primitive-size-space-5: 1rem;
+  --ps-primitive-size-space-6: 1.5rem;
+  --ps-primitive-size-space-7: 2rem;
+  --ps-primitive-size-space-8: 2.5rem;
+  --ps-primitive-size-space-9: 3rem;
+  --ps-primitive-size-space-10: 4rem;
+  --ps-primitive-size-space-11: 5rem;
+  --ps-primitive-size-space-12: 6rem;
+  --ps-primitive-size-space-13: 10rem;
+
+  /* Primitive: border radius ("radius" here, "corner" in the vault -- same values,
+     word-level rename only, confirmed 2026-09-07). */
+  --ps-primitive-border-corner-1: 0.125rem;
+  --ps-primitive-border-corner-2: 0.25rem;
+  --ps-primitive-border-corner-3: 0.5rem;
+
+  /* Primitive: motion duration */
+  --ps-primitive-duration-speed-6: 720ms;
+
+  /* Theme-semantic (light): confirmed value-identical on both light and dark side */
+  --ps-theme-semantic-ink-primary: #0e0f12;
+  --ps-theme-semantic-focus-ring: #234ed8;
+  --ps-theme-semantic-support-positive: #16602b;
+  --ps-theme-semantic-support-caution: #7a520a;
+  --ps-theme-semantic-support-critical: #a52323;
+}
+
+[data-theme="dark"] {
+  --ps-theme-semantic-ink-primary: #f5f6f8;
+  --ps-theme-semantic-focus-ring: #7392ff;
+  --ps-theme-semantic-support-positive: #9fdaae;
+  --ps-theme-semantic-support-caution: #f5cd7a;
+  --ps-theme-semantic-support-critical: #f0a3a3;
+}

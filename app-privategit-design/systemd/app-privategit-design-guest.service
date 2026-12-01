@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
+#
+# app-privategit-design-guest.service — runs the real app-privategit-design
+# appliance image (seL4/Microkit/libvmm guest, built by
+# vendor-libvmm/examples/virtio) as a managed systemd service. This is the
+# design cartridge for os-privategit, targeting the vault-privategit-design-1
+# deployment instance.
+#
+# Ported (2026-08-06) from project-totebox's
+# app-orchestration-command/systemd/app-orchestration-command-guest.service
+# — same vendor-libvmm build mechanism, same DTS, same known limitations.
+# Forwards port 9094 (app-privategit-design's own HTTP API).
+#
+# Graceful shutdown — KNOWN NOT TO WORK, same finding as os-totebox's/SLM's/
+# Command's units (structural: shared client_vm/linux.dts has no ACPI/
+# power-button/GPIO device). See qmp-shutdown.py's header for the full
+# finding.
+
+[Unit]
+Description=app-privategit-design appliance (seL4/libvmm guest, real loader.img)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=simple
+WorkingDirectory=/var/lib/app-privategit-design
+RuntimeDirectory=app-privategit-design
+RuntimeDirectoryMode=0750
+
+ExecStart=/usr/bin/qemu-system-aarch64 \
+    -machine virt,virtualization=on,secure=off \
+    -cpu cortex-a53 \
+    -serial mon:stdio \
+    -device loader,file=/var/lib/app-privategit-design/loader.img,addr=0x70000000,cpu-num=0 \
+    -m size=2G \
+    -nographic \
+    -global virtio-mmio.force-legacy=false \
+    -drive file=/var/lib/app-privategit-design/blk_storage,format=raw,if=none,id=hd \
+    -device virtio-blk-device,drive=hd,bus=virtio-mmio-bus.1 \
+    -device virtio-net-device,netdev=netdev0,bus=virtio-mmio-bus.0 \
+    -netdev user,id=netdev0,hostfwd=tcp::9094-:9094 \
+    -qmp unix:/run/app-privategit-design/qmp.sock,server,nowait
+
+ExecStop=/usr/bin/python3 /var/lib/app-privategit-design/qmp-shutdown.py /run/app-privategit-design/qmp.sock 5
+TimeoutStopSec=30
+
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
 
 
@@ -86,6 +86,8 @@ pub struct ChromeStrings {
     pub nav_org_charts: &'static str,
     pub nav_more: &'static str,
     pub nav_releases: &'static str,
+    pub nav_extensions: &'static str,
+    pub nav_working_papers: &'static str,
 }
 
 impl ChromeStrings {
@@ -101,7 +103,7 @@ impl ChromeStrings {
                 footer_canonical_title: "Canonical",
                 footer_overview: "Overview",
                 footer_components: "Components",
-                footer_tokens: "Tokens",
+                footer_tokens: "Foundations",
                 footer_guidelines: "Guidelines",
                 footer_paper: "Paper",
                 footer_writing: "Writing",
@@ -116,7 +118,7 @@ impl ChromeStrings {
                 lang_switch_label: "Español",
                 footer_identity_tagline: "Open design tokens and components, published for anyone to use",
                 footer_identity_standards: "DTCG Format Module 2025.10 · W3C Design Tokens Community Group",
-                footer_identity_license: "Design tokens licensed Apache-2.0 · server source FSL-1.1-ALv2 · distributed binary PointSav-Commercial",
+                footer_identity_license: "Design tokens licensed Apache-2.0 · server source Apache-2.0 · distributed binary PointSav-Commercial",
                 footer_identity_source_label: "Design system source (github.com/pointsav)",
                 footer_network_title: "Network",
                 footer_network_pointsav: "PointSav Digital Systems",
@@ -129,7 +131,7 @@ impl ChromeStrings {
                 disclosure_summary: "Important Information",
                 disclosure_label: "Design System disclosure",
                 disclosure_body: "This site provides open-source design tokens, documentation, and self-hostable software published by Woodfine Capital Projects Inc. Information here is for general reference only and does not constitute an offer, warranty, or a guarantee of fitness for any particular purpose. Statements regarding planned, intended, or targeted future features are forward-looking and subject to change without notice; they are not undertaken to be updated except as required by law.",
-                nav_tokens: "Tokens",
+                nav_tokens: "Foundations",
                 nav_components: "Components",
                 nav_guidelines: "Guidelines",
                 nav_accessibility: "Accessibility",
@@ -143,6 +145,8 @@ impl ChromeStrings {
                 nav_org_charts: "Org Charts",
                 nav_more: "Develop",
                 nav_releases: "Releases",
+                nav_extensions: "Running at PointSav",
+                nav_working_papers: "Working Papers",
             },
             Lang::Es => ChromeStrings {
                 skip_to_content: "Saltar al contenido principal",
@@ -154,7 +158,7 @@ impl ChromeStrings {
                 footer_canonical_title: "Canónico",
                 footer_overview: "Resumen",
                 footer_components: "Componentes",
-                footer_tokens: "Tokens",
+                footer_tokens: "Fundamentos",
                 footer_guidelines: "Directrices",
                 footer_paper: "Paper",
                 footer_writing: "Redacción",
@@ -169,7 +173,7 @@ impl ChromeStrings {
                 lang_switch_label: "English",
                 footer_identity_tagline: "Tokens y componentes de diseño abiertos, publicados para que cualquiera los use",
                 footer_identity_standards: "DTCG Format Module 2025.10 · W3C Design Tokens Community Group",
-                footer_identity_license: "Tokens de diseño licenciados bajo Apache-2.0 · código del servidor bajo FSL-1.1-ALv2 · binario distribuido PointSav-Commercial",
+                footer_identity_license: "Tokens de diseño licenciados bajo Apache-2.0 · código del servidor bajo Apache-2.0 · binario distribuido PointSav-Commercial",
                 footer_identity_source_label: "Código fuente del sistema de diseño (github.com/pointsav)",
                 footer_network_title: "Red",
                 footer_network_pointsav: "PointSav Digital Systems",
@@ -182,7 +186,7 @@ impl ChromeStrings {
                 disclosure_summary: "Información Importante",
                 disclosure_label: "Divulgación del sistema de diseño",
                 disclosure_body: "Este sitio proporciona tokens de diseño de código abierto, documentación y software autoalojable publicado por Woodfine Capital Projects Inc. La información aquí es solo para referencia general y no constituye una oferta, garantía ni garantía de idoneidad para ningún propósito particular. Las declaraciones sobre características futuras planeadas, previstas o proyectadas son prospectivas y están sujetas a cambios sin previo aviso; no se asume la obligación de actualizarlas excepto cuando lo exija la ley.",
-                nav_tokens: "Tokens",
+                nav_tokens: "Fundamentos",
                 nav_components: "Componentes",
                 nav_guidelines: "Directrices",
                 nav_accessibility: "Accesibilidad",
@@ -196,6 +200,8 @@ impl ChromeStrings {
                 nav_org_charts: "Organigramas",
                 nav_more: "Desarrollo",
                 nav_releases: "Versiones",
+                nav_extensions: "En producción en PointSav",
+                nav_working_papers: "Documentos de Trabajo",
             },
         }
     }

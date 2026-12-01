@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
 
 
@@ -47,13 +47,13 @@ pub async fn llms_txt(State(state): State<AppState>) -> impl IntoResponse {
     ));
 
     body.push_str("## Documentation\n\n");
-    body.push_str(&format!("- [Tokens]({origin}/tokens)\n"));
-    body.push_str(&format!(
-        "- [Get started self-hosting]({origin}/developing/install/overview)\n"
-    ));
-    body.push_str(&format!(
-        "- [MCP integration]({origin}/developing/mcp/overview)\n\n"
-    ));
+    body.push_str(&format!("- [Foundations]({origin}/foundations)\n"));
+    body.push_str(&format!("- [Get started self-hosting]({origin}/install)\n"));
+    body.push_str(&format!("- [MCP integration]({origin}/agents)\n"));
+    body.push_str(&format!("- [Paper]({origin}/paper)\n"));
+    body.push_str(&format!("- [Writing]({origin}/writing)\n"));
+    body.push_str(&format!("- [Releases]({origin}/releases)\n"));
+    body.push_str(&format!("- [Running at PointSav]({origin}/extensions)\n\n"));
 
     for (section, default_tab, _) in vault::SECTIONS {
         if !vault::is_publicly_reachable(section) {
@@ -116,8 +116,14 @@ pub async fn sitemap_xml(State(state): State<AppState>) -> impl IntoResponse {
 
     push_url(&mut body, &state.site_origin, "/");
     push_url(&mut body, &state.site_origin, "/es");
-    push_url(&mut body, &state.site_origin, "/tokens");
+    push_url(&mut body, &state.site_origin, "/foundations");
     push_url(&mut body, &state.site_origin, "/adoption");
+    push_url(&mut body, &state.site_origin, "/paper");
+    push_url(&mut body, &state.site_origin, "/writing");
+    push_url(&mut body, &state.site_origin, "/releases");
+    push_url(&mut body, &state.site_origin, "/install");
+    push_url(&mut body, &state.site_origin, "/agents");
+    push_url(&mut body, &state.site_origin, "/extensions");
 
     for (section, _, _) in vault::SECTIONS {
         if !vault::is_publicly_reachable(section) {

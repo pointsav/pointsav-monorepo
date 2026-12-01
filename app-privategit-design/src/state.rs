@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
 
 
@@ -18,7 +18,9 @@ pub struct AppState {
     pub edit_token: Arc<String>,
     pub env: Arc<Environment<'static>>,
     pub bundle_mounts: Arc<HashMap<String, PathBuf>>,
-    pub static_dir: PathBuf,
+    /// `None` = serve from the binary's embedded copy (`embedded::EmbeddedStatic`);
+    /// `Some(dir)` = disk override via DESIGN_STATIC_DIR. See config.rs.
+    pub static_dir: Option<PathBuf>,
     /// `components/` slugs grouped by recipe.json `category` (generic vs GIS-origin vs
     /// wiki-origin) — precomputed once at startup, same pattern as `nav`.
     pub component_groups: Arc<Vec<(String, Vec<String>)>>,

@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: FSL-1.1-ALv2
+ * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
  */
 
@@ -511,6 +511,34 @@ a.doc-toc__group-heading:hover { color: var(--ps-link-primary); }
 .tab-bar a:hover { color: var(--ps-interactive); }
 .tab-bar a.active { color: var(--ps-selected-text); border-bottom-color: var(--ps-selected-text); font-weight: 600; }
 .page-title { padding: var(--ps-space-7) var(--ps-space-7) var(--ps-space-5); font-size: var(--ps-type-title); font-weight: 400; line-height: 1.25; color: var(--ps-text-primary); flex-shrink: 0; }
+/* Every page except a flat, single-tab section (working-papers today) renders
+   a .tab-bar before .page-title — .tab-bar's own ~48px height is what
+   actually separates the title from .site-header on those pages; .page-title
+   itself has no margin-top of its own. A single-tab section's `render_tab_bar`
+   returns nothing, so its title sits flush under the sticky header with only
+   its own padding-top for breathing room — visibly tighter than every other
+   page (confirmed live, operator-reported: "hammed up too close to the NAV").
+   Restore equivalent spacing directly rather than depending on the tab-bar's
+   incidental height. */
+.page-title:first-child { padding-top: calc(var(--ps-space-7) + 3rem); }
+/* Working-papers-only override (2026-09-24, operator-reported): the general
+   80px title cushion above (`--ps-space-7` + 3rem, restoring the missing
+   `.tab-bar`'s incidental height on any other flat single-tab section) does
+   NOT match the 24px `scroll-margin-top`/`top` cushion given to this same
+   crate's working-paper section headings and sticky sidebar below — a real,
+   measured inconsistency the operator felt as "too much of a change" between
+   a paper's first-load view and any click into its own sidebar TOC (0px vs.
+   80px vs. 24px gap from the nav, three different values for what should
+   read as one constant reading position). `:has()` scopes this to only a
+   `.page-title` immediately followed by a `.content` containing `.wp-layout`
+   — i.e. only working-paper item pages — without touching the shared
+   `.page-title:first-child` rule every other flat-section page still uses;
+   `:has()` is already an established pattern in this file (see the
+   `.nav-toggle` mobile-menu rules above). Deliberately not lowered further
+   than `--ps-space-6` to preserve the title's real function of visually
+   separating it from the header — only made a token spacing rule, not
+   returning to flush-0px, which is the thing all of this exists to avoid. */
+.page-title:has(+ .content .wp-layout) { padding-top: var(--ps-space-6); }
 .content { padding: var(--ps-space-5) var(--ps-space-7) var(--ps-space-9); max-width: 860px; }
 .content h1 { font-size: var(--ps-type-title); font-weight: 400; margin-bottom: var(--ps-space-5); }
 .content h2 { font-size: var(--ps-type-heading); font-weight: 600; margin: var(--ps-space-7) 0 var(--ps-space-4); padding-bottom: var(--ps-space-2); border-bottom: 1px solid var(--ps-border-subtle); }
@@ -524,6 +552,79 @@ a.doc-toc__group-heading:hover { color: var(--ps-link-primary); }
 .content code { font-family: var(--ps-font-mono); font-size: 0.875em; background: var(--ps-layer); padding: 0.1em 0.3em; border-radius: var(--ps-radius-sm); overflow-wrap: anywhere; }
 .content pre { background: var(--ps-layer); padding: 1rem; border-radius: var(--ps-radius-md); overflow-x: auto; margin-bottom: 1rem; font-size: 0.875rem; position: relative; }
 .content pre code { background: none; padding: 0; }
+.content blockquote {
+  margin: 0 0 1rem; padding: 0.125rem 0 0.125rem 1.125rem;
+  border-left: 3px solid var(--ps-border-subtle);
+  font-style: italic; color: var(--ps-text-secondary);
+}
+.content blockquote p:last-child { margin-bottom: 0; }
+
+/* Working-paper sidebar + TOC (BRIEF-journal-research-rendering.md item 3 —
+   applies to all 6 sites; this crate had none before 2026-09-23). Unlike
+   bim.woodfinegroup.com/home.*, NO scroll-margin-top is needed here for
+   header clearance: `.site-header` is a flex sibling of `.layout` within
+   `body` (verified in this file's own `.layout`/`.main` comments — "Nothing
+   else depends on a fixed header height, .layout is a flex sibling that
+   fills remaining space regardless"), never overlaying `.main`'s own
+   `overflow-y: auto` scroll region — so item 11/16's sticky-header-covers-
+   the-heading bug class structurally cannot happen in this layout. The
+   "Top of this paper" anchor targets `#top`, which shell.html sets on
+   `<h1 class="page-title">` directly (not a marker div inside `.content` —
+   see the comment in routes/browse.rs::item_tab for why that would
+   reproduce bim's exact bug here). */
+.wp-layout {
+  display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 2.5rem;
+  align-items: start;
+}
+.wp-sidebar {
+  /* top: var(--ps-space-6) (2026-09-24), not top: 0 — same unified 24px cushion
+     as the h2/h3 scroll-margin-top below and the title override above. At
+     top: 0 the sidebar stuck flush against the header the moment it scrolled
+     into range, 0px gap, part of the same inconsistency documented at the
+     title-override rule above. */
+  position: sticky; top: var(--ps-space-6);
+  display: flex; flex-direction: column; gap: 1rem;
+}
+.wp-sidebar__back { font-size: 0.8125rem; font-weight: 600; color: var(--ps-link-primary); text-decoration: none; }
+.wp-sidebar__back:hover { text-decoration: underline; }
+.wp-toc {
+  display: flex; flex-direction: column; gap: 0.5rem;
+  padding-top: 0.75rem; border-top: 1px solid var(--ps-border-subtle);
+}
+.wp-toc__label {
+  font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--ps-text-tertiary); margin-bottom: 0.25rem;
+}
+.wp-toc a { font-size: 0.8125rem; line-height: 1.4; color: var(--ps-text-secondary); text-decoration: none; }
+.wp-toc a:hover { color: var(--ps-interactive); text-decoration: underline; }
+/* scroll-margin-top on the paper's own H2/H3s (2026-09-24, operator-reported
+   live on Firefox: "click a sidebar link, the whole paper shifts up [under
+   the nav]"). The comment above this block (and the one in routes/browse.rs
+   above `render_working_paper_sidebar`'s call site) establishes that
+   `.site-header` never overlays `.main`'s scrolled content — verified true
+   in Chromium, where every one of these anchors lands with the heading
+   flush against the header's bottom edge, 0px gap, 0px overlap. That "flush,
+   no breathing room" landing is itself the defect: it reads as crowded
+   against the nav even where it isn't literally hidden by it, and a 0px
+   margin has no tolerance for any cross-browser difference in exactly where
+   the native fragment-scroll-into-a-nested-`overflow:auto`-ancestor
+   algorithm resolves to (Firefox and Chromium are not guaranteed to agree on
+   that math the way they mostly do for plain document-level scrolling).
+   `--ps-space-6` gives every heading real clearance instead of relying on
+   the two landing exactly flush. */
+.wp-body h2, .wp-body h3 { scroll-margin-top: var(--ps-space-6); }
+/* Hide entirely below this crate's own real sidebar breakpoint (768px,
+   matching `.sidebar`'s own media query above) rather than stacking
+   full-width — stacking read as "almost useless" in the operator's own
+   words during the home.woodfinegroup.com live review (item 4's corrected
+   lesson). The breadcrumb item_tab already renders ("Home / Working Papers
+   / <title>", not `.no-print`-gated, no responsive hiding anywhere in this
+   file) stays reachable at every width, so mobile readers are never
+   stranded without a way back. */
+@media (max-width: 768px) {
+  .wp-layout { grid-template-columns: 1fr; }
+  .wp-sidebar { display: none; }
+}
 .code-copy-btn {
   position: absolute; top: 0.5rem; right: 0.5rem;
   display: inline-flex; align-items: center; gap: 0.35rem;
@@ -1052,7 +1153,7 @@ section.act:first-of-type { border-top: none; }
 .ds-footer__col li { margin-bottom: 0; font-size: 0.8125rem; }
 /* padding + display:block widen the tap target to ~35px tall (was ~16px, no padding) --
    found via mobile audit 2026-07-22: WCAG 2.2 SC 2.5.8 requires 24x24px minimum. */
-.ds-footer__col a { display: block; padding: 0.5rem 0; color: var(--ps-footer-link); text-decoration: none; font-size: 0.8125rem; }
+.ds-footer__col a { display: block; padding: 0.375rem 0; color: var(--ps-footer-link); text-decoration: none; font-size: 0.8125rem; }
 .ds-footer__col a:hover { color: var(--ps-footer-link-hover); text-decoration: underline; }
 .ds-footer__col--mono a { font-family: var(--ps-font-mono); font-size: 0.75rem; }
 /* Identity plate — first footer column, matching the approved v3 mockup's
@@ -1337,4 +1438,152 @@ section.install-block:first-of-type { border-top: none; }
   header, .sidebar, .tab-bar, .drawer-toggle, #edit-toggle, #save-btn { display: none !important; }
   .layout, .main, .content { overflow: visible !important; }
   .ds-footer { border-top: 1px solid #000; }
+}
+
+/* --- working-papers-print.css, appended 2026-09-15 (project-editorial /working-papers bootstrap) --- */
+/* working-papers-print.css
+ * Shared browser-native print stylesheet for the /working-papers series,
+ * identical across all 6 sites. Owned by project-design; content-wise built
+ * from the real, proven techniques in financial-report-layout (this vault's
+ * WeasyPrint compliance-document recipe), adapted for browser-native
+ * window.print() + @media print rather than server-side PDF generation, and
+ * for prose/figure/occasional-table content rather than dense financial
+ * tables.
+ *
+ * Usage: link this file on every /working-papers page, in addition to the
+ * site's own normal stylesheet. It only takes effect inside @media print —
+ * it does not affect on-screen rendering and requires no other integration.
+ */
+
+@media print {
+  /* Real, load-bearing: without this, browsers strip background fills and
+     colors by default when printing, silently degrading any color-coded
+     content (the paper's tables, callouts, the masthead rule). This is the
+     single most commonly-missed print-CSS requirement. */
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    color-adjust: exact;
+  }
+
+  @page {
+    size: letter;
+    margin: 0.75in 0.85in;
+  }
+
+  /* Hide everything that is site chrome, not the paper itself. Each site's
+     own markup uses different class names for nav/footer/search/theme-toggle
+     — this list is deliberately broad (attribute + common-name matching)
+     rather than tied to one site's naming, so the same file works everywhere
+     without per-site editing. Add a site-specific selector here only if a
+     real chrome element survives after applying this file; do not maintain
+     a separate per-site copy for this. */
+  nav,
+  footer,
+  [class*="nav"],
+  [class*="breadcrumb"],
+  [class*="footer"],
+  [class*="theme-toggle"],
+  [class*="lang-switch"],
+  [class*="search"],
+  .no-print,
+  .working-papers-print-hide {
+    display: none !important;
+  }
+
+  body,
+  main,
+  article,
+  .working-papers-print-root {
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
+    background: #fff !important;
+    color: #000 !important;
+  }
+
+  /* A working paper is read start to finish; a heading stranded at the
+     bottom of a page, orphaned from the section it introduces, is the
+     single most common print defect. Keep headings glued to what follows,
+     and keep tables/blockquotes/figures from splitting mid-block. */
+  h1, h2, h3, h4, h5, h6 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  table, blockquote, figure, pre, .working-papers-print-keep {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Some print engines re-resolve table layout at print time and silently
+     drop rules that are not re-asserted inside @media print itself — this
+     is a documented, non-obvious cross-engine gotcha (see
+     financial-report-layout's own recipe notes). Any /working-papers page
+     using a fixed table layout on screen must restate it here explicitly;
+     this generic rule covers the common case of a two-column claims/tests
+     table.
+  */
+  table {
+    table-layout: fixed;
+    width: 100%;
+    border-collapse: collapse;
+  }
+  table th, table td {
+    border: 1px solid #999;
+    padding: 4px 6px;
+    font-size: 10pt;
+  }
+
+  /* Deliberate manual escape hatches for a paper's own markup, e.g. forcing
+     the rigor block or an appendix to start on its own page. Never applied
+     automatically — the paper's own HTML opts in per element. */
+  .page-break-before {
+    break-before: page;
+    page-break-before: always;
+  }
+  .page-break-after {
+    break-after: page;
+    page-break-after: always;
+  }
+  /* Landscape opt-in for wide ranking/data tables (e.g. the regional-markets
+     NA/EU ranking papers) — most working papers are prose-first and stay on
+     the default portrait @page above; a section that genuinely needs a wide
+     table opts in with class="landscape" rather than the whole document
+     switching orientation. Uses CSS Paged Media named pages (`@page
+     landscape` + `page: landscape` on the element) — the standards-based way
+     to scope page orientation to part of a document, not the whole thing. */
+  @page landscape {
+    size: letter landscape;
+    margin: 0.45in 0.5in 0.38in 0.5in;
+  }
+  .landscape {
+    page: landscape;
+    break-before: page;
+    break-after: page;
+  }
+  /* Wide tables need more room per column than the generic fixed-layout rule
+     above gives them; landscape sections restate their own table geometry
+     rather than inheriting the narrower portrait default. */
+  .landscape table {
+    table-layout: auto;
+    font-size: 9pt;
+  }
+
+
+  a[href] {
+    color: #000 !important;
+    text-decoration: none !important;
+  }
+  /* Working papers carry zero outbound links by editorial rule (master
+     BRIEF Decision #5) — this rule is defensive, not load-bearing, in case
+     a footnote-style URL ever appears in a citation entry. */
+  a[href^="http"]::after {
+    content: "";
+  }
+
+  body {
+    font-size: 11pt;
+    line-height: 1.4;
+  }
 }

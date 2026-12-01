@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: FSL-1.1-ALv2
+// SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
 
 
@@ -11,19 +11,21 @@ pub struct Config {
     /// DESIGN-BUNDLE mounts: bundle name -> canonical source directory owned by
     /// another archive (mounted read-only for serving + /download; never copied).
     pub bundle_mounts: HashMap<String, PathBuf>,
-    /// minijinja template directory. Defaults to CARGO_MANIFEST_DIR/templates for
-    /// local dev convenience — that default is a compile-time path baked into the
-    /// binary and does NOT exist once the binary is copied to another machine
-    /// (found 2026-07-03: caused a production crash-loop on foundry-prod,
-    /// "nav.html missing", since the binary is built on the workspace VM but
-    /// runs on a separate deploy target). Production deploys MUST set
-    /// DESIGN_TEMPLATES_DIR explicitly.
-    pub templates_dir: PathBuf,
-    /// Static assets (CSS/JS) served at /static/*. Same CARGO_MANIFEST_DIR-baked-path
-    /// issue as templates_dir — found 2026-07-03 as a second, silent instance of the
-    /// same bug (ServeDir 404s instead of panicking, so it didn't surface in the
-    /// initial fix's smoke test). Production deploys MUST set DESIGN_STATIC_DIR.
-    pub static_dir: PathBuf,
+    /// minijinja template directory override. `None` (the default) means "use the
+    /// copy embedded into the binary at compile time" (`embedded::EmbeddedTemplates`)
+    /// — fixed 2026-08-06, replacing a prior CARGO_MANIFEST_DIR-baked disk-path
+    /// default that does NOT exist once the binary is copied to another machine
+    /// (caused a 2026-07-03 production crash-loop on foundry-prod, "nav.html
+    /// missing"; would also be fatal inside a debootstrap'd seL4 guest rootfs, which
+    /// carries no source checkout at all). Set DESIGN_TEMPLATES_DIR to opt back into
+    /// disk-backed auto-reload for local development.
+    pub templates_dir: Option<PathBuf>,
+    /// Static assets (CSS/JS) served at /static/*. Same embedded-by-default /
+    /// disk-override-via-env-var shape as templates_dir, and the same underlying bug
+    /// class this replaces — the disk-path variant of this one was a second, silent
+    /// instance of the 2026-07-03 issue (ServeDir 404s instead of panicking, so it
+    /// didn't surface in the initial fix's smoke test).
+    pub static_dir: Option<PathBuf>,
     /// SEO — canonical/OG/JSON-LD/sitemap base origin. Defaults to a plain
     /// http://<bind> URL (127.0.0.1:9094 by default) rather than hardcoding the
     /// production domain, so a local/staging instance never emits production
@@ -65,9 +67,14 @@ impl Config {
         // bin/sync-design-tokens.sh for the "tokens" mount below).
         bundle_mounts.insert(
             "editorial-style-guide".to_string(),
-            PathBuf::from(env::var("BUNDLE_MOUNT_EDITORIAL_STYLE_GUIDE").unwrap_or_else(|_| {
-                vault.join("editorial-style-guide").to_string_lossy().into_owned()
-            })),
+            PathBuf::from(
+                env::var("BUNDLE_MOUNT_EDITORIAL_STYLE_GUIDE").unwrap_or_else(|_| {
+                    vault
+                        .join("editorial-style-guide")
+                        .to_string_lossy()
+                        .into_owned()
+                }),
+            ),
         );
         // P1.11 — "Get started / Download tokens" front door: the compiled DTCG bundle
         // exports (tokens.css, tokens.full.json), not markdown drafts.
@@ -79,14 +86,8 @@ impl Config {
             ),
         );
 
-        let templates_dir = PathBuf::from(
-            env::var("DESIGN_TEMPLATES_DIR")
-                .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/templates").to_string()),
-        );
-        let static_dir = PathBuf::from(
-            env::var("DESIGN_STATIC_DIR")
-                .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/static").to_string()),
-        );
+        let templates_dir = env::var("DESIGN_TEMPLATES_DIR").ok().map(PathBuf::from);
+        let static_dir = env::var("DESIGN_STATIC_DIR").ok().map(PathBuf::from);
 
         let bind = env::var("DESIGN_BIND").unwrap_or_else(|_| "127.0.0.1:9094".to_string());
         let site_origin = env::var("DESIGN_PUBLIC_URL")
