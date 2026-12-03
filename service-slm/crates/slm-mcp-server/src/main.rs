@@ -25,7 +25,7 @@ use rmcp::{tool, tool_handler, tool_router, ServerHandler, ServiceExt};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 // ── Input types ──────────────────────────────────────────────────────────────
 
@@ -229,6 +229,15 @@ fn parse_mailbox(content: &str) -> Vec<MailboxMsg> {
 
 fn read_file_opt(path: &PathBuf) -> Option<String> {
     std::fs::read_to_string(path).ok()
+}
+
+/// Session-context file for an archive. `archive_root/memory/` is read first
+/// (where `memory/` lives after the archive-tree move), then
+/// `archive_root/.agent/memory/` (where it lives today).
+fn read_session_context(archive_root: Option<&Path>, agent: &Path) -> Option<String> {
+    archive_root
+        .and_then(|root| read_file_opt(&root.join("memory").join("session-context.md")))
+        .or_else(|| read_file_opt(&agent.join("memory").join("session-context.md")))
 }
 
 // ── Option C: SQLite mailbox index ────────────────────────────────────────────
@@ -693,10 +702,14 @@ impl FoundryServer {
             .unwrap_or(false);
 
         // Read session-context digest (first 600 chars of last session entry)
-        let session_context_digest =
-            read_file_opt(&agent.join("memory").join("session-context.md"))
-                .map(|c| c.chars().take(600).collect::<String>())
-                .unwrap_or_else(|| "(not found)".into());
+        let archive_root = if role == "totebox" {
+            archive.map(|name| self.foundry_root.join("clones").join(name))
+        } else {
+            None
+        };
+        let session_context_digest = read_session_context(archive_root.as_deref(), &agent)
+            .map(|c| c.chars().take(600).collect::<String>())
+            .unwrap_or_else(|| "(not found)".into());
 
         // Read workspace-state flags (command only)
         let workspace_state_flags: Vec<String> = if role == "command" {
@@ -1497,5 +1510,69 @@ mod tests {
         let root = std::path::Path::new("/srv/f");
         let out = "prepended to /srv/f/clones/x/.agent/outbox.md (msg-id=m)";
         assert_eq!(delivered_inbox_path(root, out), None);
+    }
+
+    // ── session-context lookup (archive-tree move) ──
+    fn scratch_dir(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("slm-mcp-sc-{}-{}", tag, std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn write(path: &Path, text: &str) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn session_context_prefers_archive_root_memory() {
+        let root = scratch_dir("root-first");
+        write(&root.join("memory/session-context.md"), "moved");
+        write(&root.join(".agent/memory/session-context.md"), "old");
+        let got = read_session_context(Some(&root), &root.join(".agent"));
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(got.as_deref(), Some("moved"));
+    }
+
+    #[test]
+    fn session_context_falls_back_to_agent_memory() {
+        let root = scratch_dir("fallback");
+        write(&root.join(".agent/memory/session-context.md"), "old");
+        let got = read_session_context(Some(&root), &root.join(".agent"));
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(got.as_deref(), Some("old"));
+    }
+
+    #[test]
+    fn session_context_missing_in_both_is_none() {
+        let root = scratch_dir("missing");
+        std::fs::create_dir_all(root.join(".agent")).unwrap();
+        let got = read_session_context(Some(&root), &root.join(".agent"));
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(got.is_none());
+    }
+
+    #[test]
+    fn session_context_without_archive_root_reads_agent_only() {
+        let root = scratch_dir("no-root");
+        write(&root.join("memory/session-context.md"), "root");
+        write(&root.join(".agent/memory/session-context.md"), "agent");
+        let got = read_session_context(None, &root.join(".agent"));
+        let _ = std::fs::remove_dir_all(&root);
+        assert_eq!(got.as_deref(), Some("agent"));
+    }
+
+    #[test]
+    fn archive_resolution_does_not_need_manifest_or_project_md() {
+        let server = FoundryServer::new(
+            "http://127.0.0.1:9".into(),
+            "test".into(),
+            PathBuf::from("/srv/f"),
+        );
+        assert_eq!(
+            server.agent_path(Some("project-x")),
+            PathBuf::from("/srv/f/clones/project-x/.agent")
+        );
     }
 }

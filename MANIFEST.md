@@ -1,6 +1,6 @@
 ---
 schema: foundry-repo-manifest-v1
-source_version: 0.1.107
+source_version: 0.1.108
 ---
 
 # MANIFEST — pointsav-monorepo
