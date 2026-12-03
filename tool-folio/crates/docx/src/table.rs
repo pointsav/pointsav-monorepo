@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
+
+//! Table writer (`w:tbl`). Every cell ends with a paragraph, as the schema requires.
+
+use crate::ctx::{style_id, Ctx};
+use crate::xml::escape_into;
+use core::fmt::Write;
+use tool_folio_core::{Emu, FolioError, Result, EMU_PER_TWIP};
+use tool_folio_ir::{cell_align, column_edges, Align, Cell, CellValue, Row, Table};
+
+/// Equal column widths over `total` twips; the remainder goes to the last column.
+fn grid(total: i64, columns: u32) -> Result<Vec<i64>> {
+    let n = i64::from(columns);
+    let base = total
+        .checked_div(n)
+        .ok_or(FolioError::Invalid("zero columns"))?;
+    let mut v = vec![base; usize::try_from(columns).map_err(|_| FolioError::Limit("columns"))?];
+    let rem = total.saturating_sub(base.saturating_mul(n));
+    if let Some(last) = v.last_mut() {
+        *last = last.saturating_add(rem);
+    }
+    Ok(v)
+}
+
+/// Column widths in twips: the table's column specs resolved against the content width (each
+/// edge rounded to a twip, so the widths add up to the right edge), else equal widths.
+fn widths(t: &Table, cx: &Ctx) -> Result<Vec<i64>> {
+    let edges = column_edges(t, cx.content_emu)?;
+    if edges.is_empty() {
+        return grid(cx.content_twips, t.columns);
+    }
+    let tw = |e: Emu| Emu::from_ratio(e.raw(), 1, EMU_PER_TWIP).map(Emu::raw);
+    let mut out = Vec::with_capacity(t.column_specs.len());
+    for pair in edges.windows(2) {
+        if let [a, b] = pair {
+            let w = tw(*b)?.saturating_sub(tw(*a)?);
+            if w < 1 {
+                return Err(FolioError::Invalid("table column rounds to zero twips"));
+            }
+            out.push(w);
+        }
+    }
+    Ok(out)
+}
+
+pub(crate) fn table(out: &mut String, t: &Table, cx: &mut Ctx) -> Result<()> {
+    let widths = widths(t, cx)?;
+    let total: i64 = if t.column_specs.is_empty() {
+        cx.content_twips
+    } else {
+        widths.iter().sum()
+    };
+    out.push_str("<w:tbl><w:tblPr><w:tblW w:w=\"");
+    write!(out, "{total}").ok();
+    out.push_str("\" w:type=\"dxa\"/><w:tblLayout w:type=\"fixed\"/></w:tblPr><w:tblGrid>");
+    for w in &widths {
+        write!(out, "<w:gridCol w:w=\"{w}\"/>").ok();
+    }
+    out.push_str("</w:tblGrid>");
+    let header = usize::try_from(t.repeat_header_rows).unwrap_or(usize::MAX);
+    for (i, r) in t.rows.iter().enumerate() {
+        row(out, (t, r), i < header, &widths, cx)?;
+    }
+    out.push_str("</w:tbl>");
+    Ok(())
+}
+
+fn row(
+    out: &mut String,
+    (t, r): (&Table, &Row),
+    header: bool,
+    widths: &[i64],
+    cx: &mut Ctx,
+) -> Result<()> {
+    out.push_str("<w:tr>");
+    if header || !r.can_split {
+        out.push_str("<w:trPr>");
+        if !r.can_split {
+            out.push_str("<w:cantSplit/>");
+        }
+        if header {
+            out.push_str("<w:tblHeader/>");
+        }
+        out.push_str("</w:trPr>");
+    }
+    let mut col = 0_usize;
+    for c in &r.cells {
+        let span = usize::try_from(c.span).map_err(|_| FolioError::Limit("span"))?;
+        let end = col.saturating_add(span);
+        let w: i64 = widths.get(col..end).unwrap_or(&[]).iter().sum();
+        cell(out, c, (w, cell_align(t, col, c)), cx)?;
+        col = end;
+    }
+    out.push_str("</w:tr>");
+    Ok(())
+}
+
+fn cell(out: &mut String, c: &Cell, (width, align): (i64, Align), cx: &mut Ctx) -> Result<()> {
+    write!(out, "<w:tc><w:tcPr><w:tcW w:w=\"{width}\" w:type=\"dxa\"/>").ok();
+    if c.span > 1 {
+        write!(out, "<w:gridSpan w:val=\"{}\"/>", c.span).ok();
+    }
+    out.push_str("</w:tcPr><w:p><w:pPr>");
+    if !c.role.is_empty() {
+        cx.para_roles.insert(c.role.clone());
+        write!(out, "<w:pStyle w:val=\"{}\"/>", style_id('P', &c.role)).ok();
+    }
+    match align {
+        Align::Left => {}
+        Align::Right => out.push_str("<w:jc w:val=\"right\"/>"),
+        Align::Center => out.push_str("<w:jc w:val=\"center\"/>"),
+    }
+    out.push_str("</w:pPr>");
+    let text = match &c.value {
+        CellValue::Text(t) | CellValue::Number(t) => t.as_str(),
+        CellValue::Bool(true) => "TRUE",
+        CellValue::Bool(false) => "FALSE",
+        CellValue::Empty => "",
+    };
+    if !text.is_empty() {
+        out.push_str("<w:r><w:t xml:space=\"preserve\">");
+        escape_into(out, text)?;
+        out.push_str("</w:t></w:r>");
+    }
+    out.push_str("</w:p></w:tc>");
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::widths;
+    use crate::ctx::Ctx;
+    use tool_folio_core::{Emu, FolioError};
+    use tool_folio_ir::{ColWidth, ColumnSpec, Table};
+
+    // REQ: FOLIO-REQ-096
+    #[test]
+    fn a_column_that_rounds_to_zero_twips_is_an_error_even_without_validation() {
+        // `render_docx` validates first (so validate's 3 pt floor stops such a table earlier);
+        // this reaches the writer's own guard directly.
+        let cx = Ctx {
+            content_emu: Emu::from_raw(635 * 9360),
+            content_twips: 9360,
+            ..Ctx::default()
+        };
+        let spec = |width| ColumnSpec { width, align: None };
+        let t = |specs: Vec<ColumnSpec>| Table {
+            columns: u32::try_from(specs.len()).unwrap_or(0),
+            column_specs: specs,
+            repeat_header_rows: 0,
+            rows: Vec::new(),
+        };
+        let tiny = t(vec![
+            spec(ColWidth::Fixed(Emu::from_raw(100))),
+            spec(ColWidth::Auto),
+        ]);
+        assert_eq!(
+            widths(&tiny, &cx),
+            Err(FolioError::Invalid("table column rounds to zero twips"))
+        );
+        let ok = t(vec![
+            spec(ColWidth::Fixed(Emu::from_raw(635 * 60))),
+            spec(ColWidth::Auto),
+        ]);
+        assert_eq!(widths(&ok, &cx), Ok(vec![60, 9300]));
+    }
+}

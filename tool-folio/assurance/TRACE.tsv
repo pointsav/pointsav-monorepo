@@ -1,0 +1,81 @@
+req	test	status
+FOLIO-REQ-004	cargo xtask fuzz (seeded mutants of zip, inflate, zlib, png, jpeg, ttf; corpus in assurance/fuzz-corpus)	partial: PDF reader pending; independent review of the TTF parser pending
+FOLIO-REQ-021	crates/core/tests/units.rs	verified
+FOLIO-REQ-022	crates/ir/tests/validate.rs	verified
+FOLIO-REQ-023	crates/ir/tests/capability.rs	verified
+FOLIO-REQ-024	compat/typeset/tests/convert.rs (run: cd compat/typeset && cargo test)	verified
+FOLIO-REQ-025	compat/typeset/tests/tt_corpus.rs; assurance/golden/tt/ (run: cd compat/typeset && cargo test)	verified
+FOLIO-REQ-014	assurance/golden/tt/ (synthetic only; tt_corpus.rs)	partial: other corpus groups pending
+FOLIO-REQ-026	crates/docx/tests/package.rs	verified
+FOLIO-REQ-027	crates/docx/tests/body.rs	verified
+FOLIO-REQ-028	crates/docx/tests/table.rs; crates/docx/tests/columns.rs	verified
+FOLIO-REQ-029	crates/docx/tests/chrome.rs	verified
+FOLIO-REQ-030	crates/docx/tests/list.rs	verified
+FOLIO-REQ-031	crates/docx/tests/fields.rs	verified
+FOLIO-REQ-032	crates/docx/tests/rich.rs	verified
+FOLIO-REQ-033	crates/csv/tests/csv.rs	verified
+FOLIO-REQ-034	crates/ir/tests/validate.rs	verified
+FOLIO-REQ-035	crates/xlsx/tests/xlsx.rs	verified
+FOLIO-REQ-036	crates/xlsx/tests/xlsx.rs	verified
+FOLIO-REQ-037	crates/xlsx/tests/xlsx.rs	verified
+FOLIO-REQ-038	crates/font/tests/ttf.rs	verified
+FOLIO-REQ-039	crates/font/tests/subset.rs	verified
+FOLIO-REQ-040	crates/font/tests/policy.rs	verified
+FOLIO-REQ-041	crates/font/tests/std14.rs	verified
+FOLIO-REQ-044	crates/pdf/tests/pdf.rs	verified
+FOLIO-REQ-045	crates/pdf/tests/pdf.rs	verified
+FOLIO-REQ-046	crates/pdf/tests/pdf.rs	verified
+FOLIO-REQ-047	crates/pdf/tests/pdf.rs	verified
+FOLIO-REQ-048	crates/pdf/tests/pdf.rs	verified
+FOLIO-REQ-049	crates/docx/tests/review.rs	verified
+FOLIO-REQ-042	crates/text/src/oracle_tests.rs	verified
+FOLIO-REQ-043	crates/text/src/oracle_tests.rs	verified
+FOLIO-REQ-050	crates/text/tests/properties.rs	verified
+FOLIO-REQ-051	crates/text/tests/properties.rs	verified
+FOLIO-REQ-052	crates/text/tests/wrap.rs	verified
+FOLIO-REQ-053	crates/ir/tests/validate.rs; crates/xlsx/tests/xlsx.rs; crates/csv/tests/csv.rs	verified
+FOLIO-REQ-054	crates/font/tests/ttf.rs; crates/font/tests/subset.rs	verified
+FOLIO-REQ-008	crates/layout/tests/layout.rs; crates/layout/tests/review.rs	verified
+FOLIO-REQ-055	crates/layout/tests/layout.rs; crates/layout/tests/properties.rs; crates/layout/tests/review.rs	verified
+FOLIO-REQ-056	crates/layout/tests/layout.rs; crates/layout/tests/properties.rs; crates/layout/tests/regress.rs; crates/layout/tests/review.rs	verified
+FOLIO-REQ-057	crates/layout/tests/columns.rs; crates/layout/tests/layout.rs; crates/layout/tests/properties.rs; crates/layout/tests/regress.rs; crates/layout/tests/review.rs	verified
+FOLIO-REQ-058	crates/layout/tests/layout.rs; crates/layout/tests/review.rs; crates/layout/src/lib.rs	verified
+FOLIO-REQ-059	crates/layout/tests/layout.rs; crates/layout/tests/review.rs	verified
+FOLIO-REQ-060	crates/layout/tests/golden.rs; crates/layout/tests/properties.rs	verified
+FOLIO-REQ-061	crates/layout/tests/layout.rs; crates/layout/tests/properties.rs; crates/layout/tests/regress.rs; crates/layout/tests/review.rs	verified
+FOLIO-REQ-062	crates/layout/tests/toc.rs	verified
+FOLIO-REQ-063	crates/pdf/tests/render.rs; crates/pdf/tests/pdf.rs	verified
+FOLIO-REQ-064	crates/pdf/tests/render.rs; crates/pdf/tests/pdf.rs	verified
+FOLIO-REQ-065	crates/pdf/tests/render.rs	verified
+FOLIO-REQ-066	crates/pdf/tests/tagged.rs	verified
+FOLIO-REQ-067	crates/layout/tests/layout.rs	verified
+FOLIO-REQ-068	crates/pdf/tests/tagged.rs	verified
+FOLIO-REQ-069	crates/ir/tests/image.rs; crates/ir/tests/validate.rs	verified
+FOLIO-REQ-070	crates/codec/tests/image_info.rs; crates/codec/tests/jpeg.rs	verified
+FOLIO-REQ-071	crates/layout/tests/images.rs; crates/layout/tests/golden.rs	verified
+FOLIO-REQ-072	crates/pdf/tests/images.rs	verified
+FOLIO-REQ-073	crates/pdf/tests/images.rs	verified
+FOLIO-REQ-074	crates/pdf/tests/images.rs; crates/layout/tests/images.rs	verified
+FOLIO-REQ-075	crates/codec/tests/deflate.rs; crates/codec/src/deflate_tables.rs and deflate_block.rs unit tests (RFC values); manual oracle: CPython zlib/gzip/pigz on 346 files (tests/deflate.rs dump_corpus_for_the_python_oracle)	verified
+FOLIO-REQ-076	crates/codec/tests/deflate.rs	verified
+FOLIO-REQ-077	crates/codec/tests/deflate.rs; crates/codec/src/deflate_huff.rs unit tests	verified
+FOLIO-REQ-078	crates/codec/tests/deflate.rs	verified
+FOLIO-REQ-079	crates/codec/tests/deflate.rs; manual oracle: CPython zlib sizes (levels 1, 6, 9)	verified
+FOLIO-REQ-080	crates/codec/tests/zip_deflate.rs; manual oracle: zipfile.testzip, unzip -t	verified
+FOLIO-REQ-081	crates/codec/tests/zip_deflate.rs; crates/codec/tests/zip.rs	verified
+FOLIO-REQ-082	crates/pdf/tests/compress.rs; manual oracle: pdfinfo, pdftotext, pdfimages, gs	verified
+FOLIO-REQ-083	crates/docx/tests/rich.rs; crates/xlsx/tests/xlsx.rs; manual oracle: python-docx, openpyxl, LibreOffice	verified
+FOLIO-REQ-084	cargo xtask fuzz (kind deflate; seeds in assurance/fuzz-corpus/deflate)	verified
+FOLIO-REQ-085	crates/pdf/tests/pdfa.rs; manual oracle: pdfinfo (Metadata Stream yes), pdftotext, pdffonts, gs -sDEVICE=nullpage -dPDFSTOPONERROR	verified
+FOLIO-REQ-086	crates/pdf/tests/pdfa.rs; crates/pdf/src/icc.rs unit test; manual oracle: Pillow ImageCms (littleCMS 2.18), strict Python parser	verified
+FOLIO-REQ-087	crates/pdf/tests/pdfa.rs; manual oracle: xmllint --noout, pdfinfo -meta	verified
+FOLIO-REQ-088	crates/pdf/tests/pdfa.rs	verified
+FOLIO-REQ-089	crates/pdf/tests/pdfa.rs; manual oracle: pdffonts (emb yes, sub yes, uni yes)	verified
+FOLIO-REQ-090	crates/pdf/tests/pdfa.rs	verified
+FOLIO-REQ-091	crates/pdf/tests/pdfa.rs	verified
+FOLIO-REQ-092	crates/pdf/tests/pdfa.rs	verified
+FOLIO-REQ-093	crates/ir/tests/columns.rs	verified
+FOLIO-REQ-094	crates/layout/tests/columns.rs; crates/layout/tests/golden.rs	verified
+FOLIO-REQ-095	crates/layout/tests/columns.rs	verified
+FOLIO-REQ-096	crates/docx/tests/columns.rs; crates/docx/src/table.rs unit test; crates/conform/tests/columns.rs; manual oracle: python-docx read-back [936, 4000, 2552, 1872] twips, LibreOffice agrees (REVIEW-LOG review 10)	verified
+FOLIO-REQ-097	compat/typeset/tests/columns.rs (run: cd compat/typeset && cargo test); compat/typeset/tests/tt_corpus.rs	verified

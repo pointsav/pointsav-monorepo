@@ -1,0 +1,35 @@
+pagetree pages=4 substituted=0
+page 0 section=0 label=1 size=2540000x3810000 margin=254000
+  0.0.0.0 Paragraph x=254000 y=3436487 text font=Regular size=139700 w=1141489 asc=100305 desc=28918 ink=gray(0) "Before the figures."
+  0.0.1 Figure x=254000 y=3121660 image src=0 w=381000 h=190500 alt="A synthetic figure"
+  0.0.2 Figure x=254000 y=2029460 image src=1 w=2032000 h=1016000 alt="A synthetic figure"
+  0.0.3 Figure x=254000 y=1762760 image src=0 w=381000 h=190500 alt="A synthetic figure"
+  0.0.4 Artifact x=254000 y=1400810 image src=2 w=285750 h=285750 alt=""
+  0.0.5.0 Paragraph x=254000 y=1205097 text font=Regular size=139700 w=1809113 asc=100305 desc=28918 ink=gray(0) hung "charlie hotel alpha foxtrot kilo"
+  0.0.5.0 Paragraph x=254000 y=1037457 text font=Regular size=139700 w=1925622 asc=100305 desc=28918 ink=gray(0) hung "delta india bravo golf lima echo"
+  0.0.5.0 Paragraph x=254000 y=869817 text font=Regular size=139700 w=1886786 asc=100305 desc=28918 ink=gray(0) hung "juliet charlie hotel alpha foxtrot"
+  0.0.5.0 Paragraph x=254000 y=702177 text font=Regular size=139700 w=1832302 asc=100305 desc=28918 ink=gray(0) hung "kilo delta india bravo golf lima"
+  0.0.5.0 Paragraph x=254000 y=534537 text font=Regular size=139700 w=1801428 asc=100305 desc=28918 ink=gray(0) hung "echo juliet charlie hotel alpha"
+  0.0.5.0 Paragraph x=254000 y=366897 text font=Regular size=139700 w=1964460 asc=100305 desc=28918 ink=gray(0) hung "foxtrot kilo delta india bravo golf"
+page 1 section=0 label=2 size=2540000x3810000 margin=254000
+  0.0.5.0 Paragraph x=254000 y=3436487 text font=Regular size=139700 w=1715792 asc=100305 desc=28918 ink=gray(0) hung "lima echo juliet charlie hotel"
+  0.0.5.0 Paragraph x=254000 y=3268847 text font=Regular size=139700 w=1692743 asc=100305 desc=28918 ink=gray(0) hung "alpha foxtrot kilo delta india"
+  0.0.5.0 Paragraph x=254000 y=3101207 text font=Regular size=139700 w=2026345 asc=100305 desc=28918 ink=gray(0) hung "bravo golf lima echo juliet charlie"
+  0.0.5.0 Paragraph x=254000 y=2933567 text font=Regular size=139700 w=1700567 asc=100305 desc=28918 ink=gray(0) hung "hotel alpha foxtrot kilo delta"
+  0.0.5.0 Paragraph x=254000 y=2765927 text font=Regular size=139700 w=1909975 asc=100305 desc=28918 ink=gray(0) "india bravo golf lima echo juliet"
+page 2 section=0 label=3 size=2540000x3810000 margin=254000
+  0.0.6 Figure x=254000 y=254000 image src=3 w=165100 h=3302000 alt="A synthetic figure"
+page 3 section=0 label=4 size=2540000x3810000 margin=254000
+  0.0.7.0 Paragraph x=254000 y=3436487 text font=Regular size=139700 w=333884 asc=100305 desc=28918 ink=gray(0) "After."
+image 0 Png bytes=888 sha256=94cad0affc44499e435a2d6943242e557e705051604e59f810f1e831acea78bb
+image 1 Png bytes=320488 sha256=697eb062eaab2c78f9d53b86346303f5b822460309414fc9af5016b5478a4262
+image 2 Png bytes=998 sha256=5ec2b2d3fabc9005c40bf7220c4f2f178f7f1bbad467b2c2cbf71aca873ca974
+image 3 Png bytes=202083 sha256=3a172060aed2daeacb80bc15a1d114a2dbc11ea6fa68cb802f5d2c823d69fb79
+block 0.0.0 Paragraph
+block 0.0.1 Image
+block 0.0.2 Image
+block 0.0.3 Image
+block 0.0.4 Image
+block 0.0.5 Paragraph
+block 0.0.6 Image
+block 0.0.7 Paragraph

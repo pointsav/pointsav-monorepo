@@ -17,7 +17,7 @@ use tool_typeset::{render_html, render_pdf, Doc};
 This crate is the current renderer for several consumers. It is **frozen**:
 no new features. It is **maintained**: bug fixes and security fixes continue
 here. New capability (DOCX, XLSX, CSV, TrueType fonts, charts, PDF assembly)
-is built in the planned native `moonshot-folio` family, which will replace
+is built in the planned native `tool-folio` family, which will replace
 this crate one consumer at a time. Fixes found in the new family that apply
 here come back as minimal patches with a reproducing test.
 
