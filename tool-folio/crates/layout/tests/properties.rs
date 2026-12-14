@@ -142,6 +142,7 @@ fn mutate(d: &mut Document, r: &mut Rng) {
             role: "bold".into(),
             inlines: vec![Inline::Anchor(String::new()), Inline::Text("t".into())],
             pagination: tool_folio_ir::Pagination::default(),
+            align: None,
         })),
         9 => s.blocks.push(Block::Para(tool_folio_ir::Para {
             role: String::new(),
@@ -150,6 +151,7 @@ fn mutate(d: &mut Document, r: &mut Rng) {
                 text: "x".into(),
             }],
             pagination: tool_folio_ir::Pagination::default(),
+            align: None,
         })),
         10 => {
             for b in &mut s.blocks {
@@ -220,7 +222,7 @@ fn text_made_of_awkward_characters_is_laid_out_or_rejected_cleanly() {
                 .flat_map(|p| &p.items)
                 .all(|i| match &i.kind {
                     ItemKind::Text(x) => !x.text.ends_with(' ') && !x.text.contains('\n'),
-                    ItemKind::Rect(_) | ItemKind::Image(_) => true,
+                    ItemKind::Rect(_) | ItemKind::Image(_) | ItemKind::Line(_) => true,
                 }));
         }
     }

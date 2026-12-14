@@ -9,7 +9,7 @@ document title="Synthetic" author="Synthetic" date=2026-01-01 lang=en
       column 0 width=percent 7000 align=left
       column 1 width=percent 3000 align=right
       row split=true | text "Level" span=1 role="data" | text "1.00" span=1 role="figure"
-      row split=true | text "Level" span=1 role="data indent1" | text "1.00" span=1 role="figure"
-      row split=true | text "Level" span=1 role="data indent2" | text "1.00" span=1 role="figure"
-      row split=true | text "Level" span=1 role="data indent3" | text "1.00" span=1 role="figure"
-      row split=true | text "Level" span=1 role="data indent4" | text "1.00" span=1 role="figure"
+      row split=true | text "Level" span=1 role="data" indent=1 | text "1.00" span=1 role="figure"
+      row split=true | text "Level" span=1 role="data" indent=2 | text "1.00" span=1 role="figure"
+      row split=true | text "Level" span=1 role="data" indent=3 | text "1.00" span=1 role="figure"
+      row split=true | text "Level" span=1 role="data" indent=4 | text "1.00" span=1 role="figure"

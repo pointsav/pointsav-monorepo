@@ -3,11 +3,13 @@
 
 //! Fixed package parts: content types, relationships, styles and document properties.
 
-use crate::ctx::{style_id, Ctx, Part};
-use crate::xml::escape_into;
+use crate::ctx::{style_id, Ctx, Media, Part};
+use crate::format::{font_name, half_points, para_props, rfonts, run_props, twips};
+use crate::xml::{escape_attr_into, escape_into};
 use core::fmt::Write;
 use tool_folio_core::Result;
-use tool_folio_ir::Meta;
+use tool_folio_ir::{ImageFormat, Meta};
+use tool_folio_layout::{Family, Theme};
 
 pub(crate) const DECL: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
 pub(crate) const NS_R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -20,8 +22,27 @@ const REL_STYLES: &str =
 const REL_CORE: &str =
     "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties";
 
-pub(crate) fn content_types(parts: &[Part], numbering: bool, settings: bool) -> String {
+pub(crate) fn content_types(
+    parts: &[Part],
+    media: &[Media],
+    numbering: bool,
+    settings: bool,
+) -> String {
     let mut extra = String::new();
+    // A default content type for each image extension the document uses (png before jpeg).
+    let mut defaults = String::new();
+    for (ext, kind, format) in [
+        ("png", "image/png", ImageFormat::Png),
+        ("jpeg", "image/jpeg", ImageFormat::Jpeg),
+    ] {
+        if media.iter().any(|m| m.format == format) {
+            write!(
+                defaults,
+                "<Default Extension=\"{ext}\" ContentType=\"{kind}\"/>"
+            )
+            .ok();
+        }
+    }
     if settings {
         extra.push_str("<Override PartName=\"/word/settings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml\"/>");
     }
@@ -36,6 +57,7 @@ pub(crate) fn content_types(parts: &[Part], numbering: bool, settings: bool) -> 
         "{DECL}<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\
 <Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>\
 <Default Extension=\"xml\" ContentType=\"application/xml\"/>\
+{defaults}\
 <Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>\
 <Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>\
 <Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>\
@@ -52,12 +74,8 @@ pub(crate) fn root_rels() -> String {
     )
 }
 
-pub(crate) fn document_rels(
-    links: &[String],
-    parts: &[Part],
-    numbering: bool,
-    settings: bool,
-) -> Result<String> {
+pub(crate) fn document_rels(cx: &Ctx, numbering: bool, settings: bool) -> Result<String> {
+    let (links, parts) = (&cx.links, &cx.parts);
     let mut s = format!(
         "{DECL}<Relationships xmlns=\"{NS_REL}\"><Relationship Id=\"rId1\" Type=\"{REL_STYLES}\" Target=\"styles.xml\"/>"
     );
@@ -68,7 +86,7 @@ pub(crate) fn document_rels(
             i.saturating_add(2)
         )
         .ok();
-        escape_into(&mut s, t)?;
+        escape_attr_into(&mut s, t)?;
         s.push_str("\" TargetMode=\"External\"/>");
     }
     if settings {
@@ -95,39 +113,96 @@ pub(crate) fn document_rels(
         )
         .ok();
     }
+    for (i, m) in cx.media.iter().enumerate() {
+        let file = m.name.strip_prefix("word/").unwrap_or(&m.name);
+        write!(
+            s,
+            "<Relationship Id=\"{}\" Type=\"{NS_R}/image\" Target=\"{file}\"/>",
+            Media::rel_id(i)
+        )
+        .ok();
+    }
     s.push_str("</Relationships>");
     Ok(s)
 }
 
-/// Default styles: one paragraph default, `Normal`, and the heading styles 1 to 6.
+/// Default styles: one paragraph default, `Normal`, and the heading styles 1 to 6, and a style for
+/// every role the document uses. With a theme the document defaults take its body size and family,
+/// the heading styles its sizes and spacing, and a role style its formatting; without one the role
+/// styles are empty.
 pub(crate) fn styles(cx: &Ctx) -> Result<String> {
+    let theme = cx.theme.as_ref();
     let mut s = format!("{DECL}<w:styles xmlns:w=\"{NS_W}\">");
-    s.push_str("<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val=\"22\"/></w:rPr></w:rPrDefault></w:docDefaults>");
+    s.push_str("<w:docDefaults><w:rPrDefault><w:rPr>");
+    match theme {
+        Some(t) => {
+            match (t.body_family, t.sans_font.as_deref()) {
+                (Family::Serif, _) => s.push_str(&rfonts(font_name(Family::Serif))),
+                // A sans body names no font (the reader's default stays) unless the theme names its sans face.
+                (Family::Sans, Some(n)) => s.push_str(&rfonts(n)),
+                (Family::Sans, None) => {}
+            }
+            write!(s, "<w:sz w:val=\"{}\"/>", half_points(t.body_size)?).ok();
+        }
+        None => s.push_str("<w:sz w:val=\"22\"/>"),
+    }
+    s.push_str("</w:rPr></w:rPrDefault></w:docDefaults>");
     s.push_str("<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style>");
     for outline in 0..6_u8 {
-        let level = outline.saturating_add(1);
-        write!(
-            s,
-            "<w:style w:type=\"paragraph\" w:styleId=\"Heading{level}\"><w:name w:val=\"heading {level}\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:keepNext/><w:outlineLvl w:val=\"{outline}\"/></w:pPr><w:rPr><w:b/></w:rPr></w:style>"
-        )
-        .ok();
+        heading_style(&mut s, outline, theme)?;
     }
     s.push_str("<w:style w:type=\"paragraph\" w:styleId=\"ListParagraph\"><w:name w:val=\"List Paragraph\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:ind w:left=\"720\"/></w:pPr></w:style>");
     s.push_str("<w:style w:type=\"character\" w:styleId=\"Hyperlink\"><w:name w:val=\"Hyperlink\"/><w:rPr><w:color w:val=\"0563C1\"/><w:u w:val=\"single\"/></w:rPr></w:style>");
     let mut names: Vec<String> = Vec::new();
     for r in &cx.para_roles {
-        role_style(&mut s, "paragraph", r, &mut names)?;
+        role_style(&mut s, ("paragraph", r), theme, &mut names)?;
     }
     for r in &cx.char_roles {
-        role_style(&mut s, "character", r, &mut names)?;
+        role_style(&mut s, ("character", r), theme, &mut names)?;
     }
     s.push_str("</w:styles>");
     Ok(s)
 }
 
-/// A role style with no formatting of its own; tokens fill it in later (F3.4). Word compares style
-/// names without regard to case, so a name that collides after case folding gets a numeric suffix.
-fn role_style(s: &mut String, kind: &str, role: &str, names: &mut Vec<String>) -> Result<()> {
+/// Heading style `outline + 1`: bold and kept with the next paragraph; with a theme also the
+/// theme's size and spacing.
+fn heading_style(s: &mut String, outline: u8, theme: Option<&Theme>) -> Result<()> {
+    let level = outline.saturating_add(1);
+    let (spacing, size) = match theme {
+        Some(t) => {
+            let sz = t
+                .heading_sizes
+                .get(usize::from(outline))
+                .copied()
+                .unwrap_or(t.body_size);
+            (
+                format!(
+                    "<w:spacing w:before=\"{}\" w:after=\"{}\"/>",
+                    twips(t.heading_before)?,
+                    twips(t.heading_after)?
+                ),
+                format!("<w:sz w:val=\"{}\"/>", half_points(sz)?),
+            )
+        }
+        None => (String::new(), String::new()),
+    };
+    write!(
+        s,
+        "<w:style w:type=\"paragraph\" w:styleId=\"Heading{level}\"><w:name w:val=\"heading {level}\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:keepNext/>{spacing}<w:outlineLvl w:val=\"{outline}\"/></w:pPr><w:rPr><w:b/>{size}</w:rPr></w:style>"
+    )
+    .ok();
+    Ok(())
+}
+
+/// A role style. Without a theme (or for a role the theme does not define) it has no formatting
+/// of its own. Word compares style names without regard to case, so a name that collides after
+/// case folding gets a numeric suffix.
+fn role_style(
+    s: &mut String,
+    (kind, role): (&str, &str),
+    theme: Option<&Theme>,
+    names: &mut Vec<String>,
+) -> Result<()> {
     let k = if kind == "paragraph" { 'P' } else { 'C' };
     let base = format!("TS {role}");
     let mut name = base.clone();
@@ -143,10 +218,22 @@ fn role_style(s: &mut String, kind: &str, role: &str, names: &mut Vec<String>) -
         style_id(k, role)
     )
     .ok();
-    escape_into(s, &name)?;
+    escape_attr_into(s, &name)?;
     s.push_str("\"/>");
     if kind == "paragraph" {
         s.push_str("<w:basedOn w:val=\"Normal\"/>");
+    }
+    if let Some((t, r)) = theme.and_then(|t| t.roles.get(role).map(|r| (t, r))) {
+        if kind == "paragraph" {
+            let ppr = para_props(&r.para, &t.table)?;
+            if !ppr.is_empty() {
+                write!(s, "<w:pPr>{ppr}</w:pPr>").ok();
+            }
+        }
+        let rpr = run_props(r, t.body_family, t.sans_font.as_deref())?;
+        if !rpr.is_empty() {
+            write!(s, "<w:rPr>{rpr}</w:rPr>").ok();
+        }
     }
     s.push_str("</w:style>");
     Ok(())

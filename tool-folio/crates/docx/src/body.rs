@@ -4,10 +4,13 @@
 //! Block and inline writers.
 
 use crate::ctx::{check_bookmark, check_target, style_id, Ctx};
+use crate::format::{border, jc, twips};
 use crate::xml::escape_into;
 use core::fmt::Write;
-use tool_folio_core::{FolioError, Result};
-use tool_folio_ir::{Block, BreakKind, FieldKind, Heading, Inline, Pagination, Para};
+use tool_folio_core::{Emu, FolioError, Result, EMU_PER_TWIP};
+use tool_folio_ir::{
+    Align, Block, BreakKind, FieldKind, Heading, Inline, Pagination, Para, RuleWeight, Slots,
+};
 
 /// Write one block. Lists, tables and images are not written yet (F3.3, F3.5).
 pub(crate) fn block(out: &mut String, b: &Block, cx: &mut Ctx) -> Result<()> {
@@ -28,13 +31,100 @@ pub(crate) fn block(out: &mut String, b: &Block, cx: &mut Ctx) -> Result<()> {
             out.push_str("</w:p>");
             Ok(())
         }
+        Block::Spacer(h) => spacer(out, *h),
         Block::List(l) => crate::list::list(out, l, cx),
         Block::Table(t) => crate::table::table(out, t, cx),
-        Block::Image(_) => Err(FolioError::Unsupported("DOCX images are not written yet")),
+        Block::Image(i) => crate::image::image(out, i, cx),
+        Block::Rule(w) => rule(out, *w, cx),
+        Block::Slots(sl) => slots(out, sl, cx),
     }
 }
 
-fn ppr(out: &mut String, style: &str, p: Pagination) {
+/// A rule: an empty paragraph one point tall whose bottom border is the rule (its weight and colour
+/// from the theme), followed by the theme's paragraph space.
+fn rule(out: &mut String, w: RuleWeight, cx: &Ctx) -> Result<()> {
+    let rules = cx.chrome_rules();
+    let edge = border("bottom", "single", rules.weight(w), rules.ink)?;
+    write!(
+        out,
+        "<w:p><w:pPr><w:pBdr>{edge}</w:pBdr><w:spacing w:before=\"0\" w:after=\"{}\" w:line=\"20\" w:lineRule=\"exact\"/><w:rPr><w:sz w:val=\"2\"/></w:rPr></w:pPr></w:p>",
+        twips(cx.rule_after())?
+    )
+    .ok();
+    Ok(())
+}
+
+/// A line of three slots: one paragraph with a centre tab at half the content width and a right tab at
+/// its end, the slots separated by tabs (a tab is written only when something follows it).
+fn slots(out: &mut String, sl: &Slots, cx: &mut Ctx) -> Result<()> {
+    out.push_str("<w:p><w:pPr>");
+    if !sl.role.is_empty() {
+        cx.para_roles.insert(sl.role.clone());
+        write!(out, "<w:pStyle w:val=\"{}\"/>", style_id('P', &sl.role)).ok();
+    }
+    let half = cx.content_twips.checked_div(2).unwrap_or(0);
+    write!(
+        out,
+        "<w:tabs><w:tab w:val=\"center\" w:pos=\"{half}\"/><w:tab w:val=\"right\" w:pos=\"{}\"/></w:tabs></w:pPr>",
+        cx.content_twips
+    )
+    .ok();
+    inlines(out, &sl.left, cx)?;
+    let more_right = !sl.right.is_empty();
+    if !sl.centre.is_empty() || more_right {
+        out.push_str("<w:r><w:tab/></w:r>");
+        inlines(out, &sl.centre, cx)?;
+    }
+    if more_right {
+        out.push_str("<w:r><w:tab/></w:r>");
+        inlines(out, &sl.right, cx)?;
+    }
+    out.push_str("</w:p>");
+    Ok(())
+}
+
+/// The runs of a fill-in blank `w` wide: non-breaking spaces, underlined and squeezed to a hundredth
+/// of their width, each followed by character spacing that makes up the width in whole twips (at most
+/// 64 characters, one for every two points or so; the rest of the width in a last one). The
+/// natural width left is a hundredth of a space per character.
+pub(crate) fn blank_runs(out: &mut String, w: Emu) -> Result<()> {
+    let total = twips(w)?.max(1);
+    let n = total
+        .saturating_add(39)
+        .checked_div(40)
+        .unwrap_or(2)
+        .clamp(2, 64);
+    let each = total.checked_div(n).unwrap_or(1).max(1);
+    let rest = total.saturating_sub(each.saturating_mul(n)).max(0);
+    let run = |out: &mut String, count: i64, spacing: i64| {
+        write!(out, "<w:r><w:rPr><w:spacing w:val=\"{spacing}\"/><w:w w:val=\"1\"/><w:u w:val=\"single\"/></w:rPr><w:t xml:space=\"preserve\">").ok();
+        for _ in 0..count {
+            out.push('\u{a0}');
+        }
+        out.push_str("</w:t></w:r>");
+    };
+    run(out, n, each);
+    if rest > 0 {
+        run(out, 1, rest);
+    }
+    Ok(())
+}
+
+/// A spacer: an empty paragraph whose line is exactly as tall as the spacer, with no spacing of
+/// its own (nothing for a zero-height spacer).
+fn spacer(out: &mut String, h: Emu) -> Result<()> {
+    let twips = Emu::from_ratio(h.raw(), 1, EMU_PER_TWIP)?.raw();
+    if twips > 0 {
+        write!(
+            out,
+            "<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"{twips}\" w:lineRule=\"exact\"/></w:pPr></w:p>"
+        )
+        .ok();
+    }
+    Ok(())
+}
+
+fn ppr(out: &mut String, style: &str, p: Pagination, align: Option<Align>) {
     out.push_str("<w:pPr>");
     if !style.is_empty() {
         out.push_str("<w:pStyle w:val=\"");
@@ -51,6 +141,9 @@ fn ppr(out: &mut String, style: &str, p: Pagination) {
     if p.widow_orphan {
         out.push_str("<w:widowControl/>");
     }
+    if let Some(a) = align {
+        write!(out, "<w:jc w:val=\"{}\"/>", jc(a)).ok();
+    }
     out.push_str("</w:pPr>");
 }
 
@@ -62,7 +155,7 @@ fn para(out: &mut String, p: &Para, cx: &mut Ctx) -> Result<()> {
         style_id('P', &p.role)
     };
     out.push_str("<w:p>");
-    ppr(out, &style, p.pagination);
+    ppr(out, &style, p.pagination, p.align);
     inlines(out, &p.inlines, cx)?;
     out.push_str("</w:p>");
     Ok(())
@@ -70,7 +163,7 @@ fn para(out: &mut String, p: &Para, cx: &mut Ctx) -> Result<()> {
 
 fn heading(out: &mut String, h: &Heading, cx: &mut Ctx) -> Result<()> {
     out.push_str("<w:p>");
-    ppr(out, &format!("Heading{}", h.level), h.pagination);
+    ppr(out, &format!("Heading{}", h.level), h.pagination, None);
     inlines(out, &h.inlines, cx)?;
     out.push_str("</w:p>");
     Ok(())
@@ -103,6 +196,7 @@ pub(crate) fn inlines(out: &mut String, v: &[Inline], cx: &mut Ctx) -> Result<()
                 write!(out, "<w:bookmarkStart w:id=\"{id}\" w:name=\"{name}\"/><w:bookmarkEnd w:id=\"{id}\"/>").ok();
             }
             Inline::FieldRef(k) => field(out, *k),
+            Inline::Blank(w) => blank_runs(out, *w)?,
         }
     }
     Ok(())

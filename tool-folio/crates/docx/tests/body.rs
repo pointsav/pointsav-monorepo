@@ -45,6 +45,7 @@ fn para(role: &str, inlines: Vec<Inline>) -> Block {
         role: role.into(),
         inlines,
         pagination: Pagination::default(),
+        align: None,
     })
 }
 fn t(s: &str) -> Inline {

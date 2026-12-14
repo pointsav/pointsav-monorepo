@@ -107,6 +107,7 @@ fn workbook_and_bad_text_are_rejected() {
         span: 1,
         role: String::new(),
         align: None,
+        indent: 0,
     };
     let wb = Document {
         meta: meta(),
@@ -117,6 +118,7 @@ fn workbook_and_bad_text_are_rejected() {
             rows: vec![Row {
                 cells: vec![c],
                 can_split: true,
+                role: tool_folio_ir::RowRole::Body,
             }],
             ..Sheet::default()
         }]),

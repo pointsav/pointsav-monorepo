@@ -18,6 +18,7 @@ fn cell(v: CellValue, role: &str) -> Cell {
         span: 1,
         role: role.into(),
         align: None,
+        indent: 0,
     }
 }
 fn text(s: &str, role: &str) -> Cell {
@@ -30,6 +31,7 @@ fn row(cells: Vec<Cell>) -> Row {
     Row {
         cells,
         can_split: true,
+        role: tool_folio_ir::RowRole::Body,
     }
 }
 fn book(sheets: Vec<Sheet>) -> Document {
@@ -94,6 +96,7 @@ fn sample() -> Document {
             span: 3,
             role: String::new(),
             align: None,
+            indent: 0,
         }]),
     ];
     s.formulas = vec![Formula {

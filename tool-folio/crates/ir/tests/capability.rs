@@ -60,6 +60,7 @@ fn book() -> Document {
         span: 1,
         role: String::new(),
         align: None,
+        indent: 0,
     };
     Document {
         meta: meta(),
@@ -70,6 +71,7 @@ fn book() -> Document {
             rows: vec![Row {
                 cells: vec![c],
                 can_split: true,
+                role: tool_folio_ir::RowRole::Body,
             }],
             ..Sheet::default()
         }]),
@@ -118,6 +120,7 @@ fn flow_document_checks() {
             role: "body".into(),
             inlines: vec![Inline::Text("x".into()), Inline::FieldRef(FieldKind::Page)],
             pagination: Pagination::default(),
+            align: None,
         }),
         Block::Field(FieldKind::Toc),
         Block::Table(Table {
@@ -125,6 +128,7 @@ fn flow_document_checks() {
             column_specs: Vec::new(),
             repeat_header_rows: 1,
             rows: vec![],
+            rules_from_col: None,
         }),
     ]);
     let f = features(&d);
@@ -147,10 +151,10 @@ fn flow_document_checks() {
 #[test]
 fn workbook_document_checks() {
     let d = book();
-    for t in [Target::Xlsx, Target::Csv, Target::Html] {
+    for t in [Target::Xlsx, Target::Csv] {
         assert!(check_target(&d, t).unwrap().is_empty());
     }
-    for t in [Target::Pdf, Target::Docx] {
+    for t in [Target::Pdf, Target::Docx, Target::Html] {
         assert!(matches!(
             check_target(&d, t),
             Err(FolioError::Unsupported(_))

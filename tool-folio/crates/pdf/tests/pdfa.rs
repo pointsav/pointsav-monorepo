@@ -43,6 +43,7 @@ fn para(text: &str) -> Block {
         role: String::new(),
         inlines: vec![Inline::Text(text.into())],
         pagination: Pagination::default(),
+        align: None,
     })
 }
 
@@ -75,6 +76,7 @@ fn doc_with(meta: Meta, image: Option<Vec<u8>>) -> Document {
                 Inline::Text(" for more.".into()),
             ],
             pagination: Pagination::default(),
+            align: None,
         }),
     ];
     if let Some(data) = image {
@@ -1585,12 +1587,14 @@ fn link_doc(text: &str, target: &str, anchor: Option<&str>, heading: Option<&str
             text: text.into(),
         }],
         pagination: Pagination::default(),
+        align: None,
     }));
     if let Some(a) = anchor {
         s[0].blocks.push(Block::Para(Para {
             role: String::new(),
             inlines: vec![Inline::Anchor(a.into()), Inline::Text("anchored".into())],
             pagination: Pagination::default(),
+            align: None,
         }));
     }
     if let Some(h) = heading {
@@ -1946,6 +1950,7 @@ fn table_doc(header_rows: u32) -> Document {
         span: 1,
         role: String::new(),
         align: None,
+        indent: 0,
     };
     let mut d = doc_with(meta(), None);
     let Body::Flow(s) = &mut d.body else {
@@ -1959,12 +1964,15 @@ fn table_doc(header_rows: u32) -> Document {
             Row {
                 cells: vec![cell("Head A"), cell("Head B")],
                 can_split: true,
+                role: tool_folio_ir::RowRole::Body,
             },
             Row {
                 cells: vec![cell("a"), cell("b")],
                 can_split: true,
+                role: tool_folio_ir::RowRole::Body,
             },
         ],
+        rules_from_col: None,
     })];
     d
 }
@@ -2071,6 +2079,7 @@ fn every_structure_type_the_layout_writes_is_a_standard_one() {
                 Inline::Highlight("marked".into()),
             ],
             pagination: Pagination::default(),
+            align: None,
         }),
     ];
     s[0].blocks.extend(table);

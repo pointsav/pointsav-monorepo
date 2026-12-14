@@ -33,6 +33,7 @@ fn cell(v: CellValue, span: u32) -> Cell {
         span,
         role: String::new(),
         align: None,
+        indent: 0,
     }
 }
 
@@ -49,7 +50,9 @@ fn table(specs: Vec<ColumnSpec>) -> Table {
         rows: vec![Row {
             cells: (0..n).map(|_| text("x")).collect(),
             can_split: true,
+            role: tool_folio_ir::RowRole::Body,
         }],
+        rules_from_col: None,
     }
 }
 
@@ -333,7 +336,9 @@ fn the_capability_matrix_lists_column_layout_for_tables_that_use_it() {
         rows: vec![Row {
             cells: vec![text("x")],
             can_split: true,
+            role: tool_folio_ir::RowRole::Body,
         }],
+        rules_from_col: None,
     };
     assert!(!features(&doc(none.clone())).contains(&Feature::ColumnLayout));
     let with_specs = table(vec![spec(Auto, None)]);
@@ -346,7 +351,11 @@ fn the_capability_matrix_lists_column_layout_for_tables_that_use_it() {
         support(Feature::ColumnLayout, Target::Docx),
         Support::Native
     );
-    for t in [Target::Html, Target::Xlsx, Target::Csv] {
+    assert_eq!(
+        support(Feature::ColumnLayout, Target::Html),
+        Support::Native
+    );
+    for t in [Target::Xlsx, Target::Csv] {
         assert!(matches!(
             support(Feature::ColumnLayout, t),
             Support::Degraded(_)
@@ -401,6 +410,7 @@ fn a_cell_alignment_in_a_sheet_is_reported_by_the_capability_matrix() {
         rows: vec![Row {
             cells: vec![Cell { align, ..text("x") }],
             can_split: true,
+            role: tool_folio_ir::RowRole::Body,
         }],
         ..Sheet::default()
     };

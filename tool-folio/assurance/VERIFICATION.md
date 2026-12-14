@@ -48,3 +48,68 @@ Levels: L1 text, L2 geometry, L3 XML skeleton, L4 pixel.
 | 095 | T | L2 | `crates/layout/tests/columns.rs` 400 random documents against an independent resolver and alignment rule |
 | 096 | T | L3, bytes | `crates/docx/tests/columns.rs` (grid, jc, no-spec bytes pinned to the pre-F5.9 build), `crates/conform/tests/columns.rs` (layout against DOCX); manual oracle python-docx and LibreOffice read-back |
 | 097 | T, G | n/a | `compat/typeset/tests/columns.rs`, tt goldens (run: cd compat/typeset && cargo test) |
+| 098 | T | L3 | `crates/html/tests/blocks.rs` shell goldens, workbook refusal, error pass-through |
+| 099 | T, F | L3 | `crates/html/tests/safety.rs` (payloads in every text position, link allow-list, no active content), `crates/html/src/escape.rs`, `cargo xtask fuzz` html kind |
+| 100 | T | bytes | `crates/html/tests/image.rs` (independent base64 decoder recovers the JPEG and PNG bytes), `crates/html/src/base64.rs` RFC 4648 vectors |
+| 101 | T | L3 | `crates/html/tests/css.rs` stylesheet goldens and token-change test, `crates/html/src/units.rs` |
+| 102 | T | n/a | `crates/html/tests/bounds.rs` cap exact at the byte, contents-field blow-up, 3000-row document |
+| 103 | T | bytes | `crates/html/tests/bounds.rs` repeat renders, role order, date; `cargo xtask rules` |
+| 104 | T, I | L3 | `crates/html/tests/blocks.rs` hand-written goldens; manual oracle python html.parser (balance, unique ids, links resolve), xmllint --html |
+| 105 | T | L3 | `crates/html/tests/table.rs` goldens for header rows, spans, widths, alignment |
+| 106 | T | n/a | `crates/html/tests/capability.rs`, `crates/ir/tests/capability.rs`, `crates/ir/tests/columns.rs` |
+| 107 | F | n/a | `cargo xtask fuzz` html kind, seeds `assurance/fuzz-corpus/html` |
+| 108 | T, I | n/a | `crates/fonts-tinos/tests/data.rs`, fontTools and sha256sum on the vendored files, PROVENANCE.md |
+| 109 | T, I | L1 | `crates/pdf/tests/render.rs`, manual oracle poppler `pdffonts`/`pdftotext`; Std14 hashes in `crates/pdf/tests/pdfa.rs` |
+| 110 | T | L2 | `crates/layout/tests/tinos.rs` |
+| 111 | T | n/a | `crates/fonts-tinos/tests/data.rs`, `crates/docx/tests/format.rs`, `crates/layout/tests/format_text.rs` |
+| 112 | T | bytes | `crates/conform/tests/baseline.rs` digests taken on dc83792d6 before any change |
+| 113 | T | n/a | `crates/ir/tests/format.rs` defaults, bounds, refusals, dump |
+| 114 | T | n/a | `crates/ir/tests/format.rs`, `crates/layout/tests/format_theme.rs`, `crates/conform/tests/sheets.rs` |
+| 115 | T | n/a | `crates/layout/tests/format_text.rs`, `crates/layout/tests/format_theme.rs` |
+| 116 | T, I | L2 | `crates/layout/tests/format_text.rs`, `crates/font/tests/std14_oblique.rs`, `crates/pdf/tests/format.rs`; manual oracle pdffonts |
+| 117 | T | L2 | `crates/layout/tests/format_text.rs` measured on the placed items |
+| 118 | T | L2 | `crates/layout/tests/format_rows.rs` accountants' test 1 on hand-computed geometry and 250 random tables against an independent resolver |
+| 119 | T, I | bytes, L2 | `crates/pdf/tests/format.rs`, `crates/conform/tests/formatting.rs`; manual oracle pdftotext -layout, pdftoppm, pdffonts |
+| 120 | T, I | L3, bytes | `crates/docx/tests/format.rs` (XML parsed with the test reader, child order checked); `crates/conform/tests/baseline.rs`; manual oracle python-docx and LibreOffice |
+| 121 | T, I | L3 | `crates/docx/tests/format.rs`, `crates/conform/tests/formatting.rs`; manual oracle python-docx reads tcBorders by row role, LibreOffice conversion and pdftoppm |
+| 122 | T | L3 | `crates/html/tests/format.rs`, `crates/conform/tests/formatting.rs`, `crates/conform/tests/baseline.rs`; manual oracle python html.parser |
+| 123 | T, F | n/a | `xtask/src/fuzz_html_check.rs` tests, `cargo xtask fuzz` html kind |
+| 124 | T | L2, L3 | `crates/conform/tests/formatting.rs` |
+| 125 | T, G | n/a | `compat/typeset/tests/` (run: cd compat/typeset && cargo test); goldens `assurance/golden/tt` re-blessed |
+| 126 | T | L2 | `crates/layout/tests/chrome.rs` |
+| 127 | T | L2 | `crates/layout/tests/chrome.rs`, `crates/ir/tests/chrome.rs` |
+| 128 | T | L2 | `crates/layout/tests/chrome.rs` |
+| 129 | T, I | L3 | `crates/docx/tests/form.rs`; python-docx and LibreOffice run once on `FOLIO_ORACLE_DIR` output |
+| 130 | T, I | L3 | `crates/docx/tests/form.rs`; LibreOffice run once |
+| 131 | T | L3 | `crates/html/tests/form.rs` |
+| 132 | T | n/a | `crates/ir/tests/chrome.rs` |
+| 133 | T | bytes | `crates/conform/tests/baseline.rs` (pins), `crates/docx/tests/form.rs` |
+| 134 | T, I | L1, L2, L3 | `crates/conform/tests/chrome.rs`, `crates/conform/tests/oracle.rs` (run by hand with `FOLIO_ORACLE_DIR`) |
+| 135 | T, I | L2 | `crates/layout/tests/boxes.rs`, `crates/layout/tests/boxes_pagination.rs` (exact fit and one point short) on the placed rectangles and lines; manual oracle pdftoppm on the binder document |
+| 136 | T, I | L2 | `crates/layout/tests/boxes.rs`, `crates/layout/tests/boxes_pagination.rs` (page-height sweeps for widow control per paragraph, keep rules, header and footer heights; each checked against a mutant) (groups, page cut, keep rules, header and footer); manual oracle pdftoppm |
+| 137 | T, I | L1, L2 | `crates/pdf/tests/boxes.rs` on the content stream; manual oracle pdftotext, pdftoppm |
+| 138 | T, F, I | L3 | `crates/html/tests/boxes.rs`, `cargo xtask fuzz` html kind; manual oracle Chrome screenshot of the binder document |
+| 139 | T | n/a | `crates/ir/tests/margins.rs`, `crates/conform/tests/boxes.rs` |
+| 140 | T | n/a | `crates/ir/tests/margins.rs` defaults, bounds, minimum text area, dump, features |
+| 141 | T | L2 | `crates/layout/tests/margins.rs`, `crates/pdf/tests/boxes.rs` |
+| 142 | T, I | L3 | `crates/docx/tests/margins.rs`; manual oracle python-docx (sections, margins, distances) and LibreOffice conversion |
+| 143 | T, I | L3 | `crates/html/tests/boxes.rs`; manual oracle Chrome print to PDF |
+| 144 | T | L2, L3 | `crates/conform/tests/boxes.rs` |
+| 145 | T | L2, L3 | `crates/conform/tests/boxes.rs` |
+| 146 | T | bytes | `crates/conform/tests/boxes.rs`, `crates/conform/tests/baseline.rs` (existing pins unchanged) |
+| 147 | T | bytes | `crates/conform/tests/boxes.rs` (`PINNED_BINDER`) |
+| 148 | T | n/a | `compat/typeset/tests/convert.rs` (run: cd compat/typeset && cargo test) |
+| 149 | T | n/a | `crates/ir/tests/print.rs`, `crates/xlsx/tests/print_date.rs` (whitelist, 255-character literals, escaped criteria, cached values); openpyxl read back every formula text and cached value |
+| 150 | T, I | L3 | `crates/ir/tests/print.rs` (bounds, hostile ranges and margins), `crates/xlsx/tests/print_date.rs` (element order, defined names); openpyxl read back orientation, paper, fit, centring, margins, print area and title rows; LibreOffice could not load any file in this environment, Excel was not available |
+| 151 | T, I | n/a | `crates/ir/tests/print.rs` (serials across 1900-02-28/03-01, 2000-02-29, 9999-12-31; non-dates), `crates/xlsx/tests/print_date.rs`; openpyxl read the cells back as datetimes |
+| 152 | T | L1, L3 | `crates/conform/tests/dates.rs` |
+| 153 | T | bytes | `crates/xlsx/tests/print_date.rs`, `crates/conform/tests/baseline.rs` (existing pins unchanged) |
+| 154 | T | bytes | `crates/csv/tests/csv.rs` |
+| 155 | T | n/a | `crates/calc/tests/ops.rs` (operators, precedence, coercion, error propagation, references, quoted sheets, names), `crates/calc/tests/decimal.rs`; Excel was not available: expected values are from Excel's documented behaviour |
+| 156 | T | n/a | `crates/calc/tests/funcs.rs` (whitelist and evaluator compared as sets; every function called in upper and lower case; aggregate, logic, text cases) |
+| 157 | T | n/a | `crates/calc/tests/funcs.rs` (operator and wildcard tables, `~` escapes, text numbers, bulk empty count over a whole column) |
+| 158 | T | n/a | `crates/calc/tests/funcs.rs` (half away from zero, down, negative digits, 1.005) |
+| 159 | T | n/a | `crates/calc/tests/decimal.rs` (overflow table, inexact flag, tolerance 0 and 15-digit comparison, number text) |
+| 160 | T | n/a | `crates/calc/tests/verify.rs` (18-function ledger clean, one wrong cache per function flagged, chains, errors as text, missing and duplicate cells) |
+| 161 | T, F | n/a | `crates/calc/tests/bounds.rs` (cycles, 100 000-cell chains, huge ranges, depth, nodes, work, text growth, malformed text), `cargo xtask fuzz` formula kind (`--iters 3000 --seed 3`: 123 000 mutants of 41 seeds, none panicked; the formula seeds are 4 of the 41) |
+| 162 | T | bytes | `crates/conform/tests/formulas.rs`, `crates/conform/tests/baseline.rs` (existing pins unchanged) |

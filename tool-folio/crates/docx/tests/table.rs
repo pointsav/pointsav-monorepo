@@ -17,6 +17,7 @@ fn cell(v: CellValue, span: u32, role: &str) -> Cell {
         span,
         role: role.into(),
         align: None,
+        indent: 0,
     }
 }
 fn doc(t: Table, width_pt: i64) -> Document {
@@ -56,6 +57,7 @@ fn grid_spans_header_and_cantsplit() {
                     cell(CellValue::Empty, 1, ""),
                 ],
                 can_split: false,
+                role: tool_folio_ir::RowRole::Body,
             },
             Row {
                 cells: vec![
@@ -64,8 +66,10 @@ fn grid_spans_header_and_cantsplit() {
                     cell(CellValue::Text("a & b".into()), 1, ""),
                 ],
                 can_split: true,
+                role: tool_folio_ir::RowRole::Body,
             },
         ],
+        rules_from_col: None,
     };
     // Content width: 612pt - 144pt = 468pt = 9360 twips -> 3120 each.
     let x = xml(&doc(t, 612));
@@ -88,7 +92,9 @@ fn every_cell_ends_with_a_paragraph_and_remainder_goes_last() {
         rows: vec![Row {
             cells: (0..4).map(|_| cell(CellValue::Empty, 1, "")).collect(),
             can_split: true,
+            role: tool_folio_ir::RowRole::Body,
         }],
+        rules_from_col: None,
     };
     // 468pt content = 9360 twips is divisible; use 601pt page: 457pt = 9140 -> 2285 each; use 600: 456pt=9120.
     let x = xml(&doc(t, 603)); // 459pt = 9180 twips: 2295 each
@@ -102,7 +108,9 @@ fn every_cell_ends_with_a_paragraph_and_remainder_goes_last() {
         rows: vec![Row {
             cells: (0..7).map(|_| cell(CellValue::Empty, 1, "")).collect(),
             can_split: true,
+            role: tool_folio_ir::RowRole::Body,
         }],
+        rules_from_col: None,
     };
     let x = xml(&doc(t, 612)); // 9360 / 7 = 1337 r 1 -> last 1338
     assert_eq!(x.matches("<w:gridCol w:w=\"1337\"/>").count(), 6);
@@ -119,7 +127,9 @@ fn cell_roles_register_styles() {
         rows: vec![Row {
             cells: vec![cell(CellValue::Text("x".into()), 1, "data bold")],
             can_split: true,
+            role: tool_folio_ir::RowRole::Body,
         }],
+        rules_from_col: None,
     };
     let b = render_docx(&doc(t, 612), &Limits::default()).unwrap();
     assert!(part(&b, "word/document.xml").contains("w:val=\"TSP_data_20bold\""));

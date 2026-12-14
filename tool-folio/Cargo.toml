@@ -57,6 +57,7 @@ members = [
     "crates/xlsx",
     "crates/html",
     "crates/csv",
+    "crates/calc",
     "crates/conform",
     "xtask",
 ]

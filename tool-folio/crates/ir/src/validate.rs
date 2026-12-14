@@ -4,10 +4,22 @@
 //! IR validation. Backends call [`validate`] first and may then assume every invariant here.
 
 use crate::model::{
-    Block, Body, Cell, CellValue, Document, Heading, Image, Meta, PageSetup, Row, Section, Sheet,
-    Table,
+    Align, Block, Body, Cell, CellValue, Document, Heading, Image, Inline, Margins, Meta,
+    PageSetup, Row, RowRole, Section, Sheet, Table,
 };
-use tool_folio_core::{Emu, FolioError, Limits, Result, EMU_PER_INCH};
+use tool_folio_core::{Emu, FolioError, Limits, Result, EMU_PER_INCH, EMU_PER_POINT};
+
+/// Deepest cell indentation level.
+pub const MAX_CELL_INDENT: u8 = 8;
+
+/// Tallest spacer block in points: 720, ten inches.
+pub const MAX_SPACER_POINTS: i64 = 720;
+
+/// Widest fill-in blank in points: 720, ten inches.
+pub const MAX_BLANK_POINTS: i64 = 720;
+
+/// Smallest text area, in points, that per-side margins may leave: 36 (half an inch) in each direction.
+pub const MIN_TEXT_POINTS: i64 = 36;
 
 /// Check a document against the IR invariants and the supplied limits.
 ///
@@ -104,34 +116,103 @@ pub fn valid_date(text: &str) -> bool {
 /// Largest page side the writers accept, in EMU (200 inches).
 const MAX_PAGE_SIDE: i64 = EMU_PER_INCH * 200;
 
-fn check_page(p: &PageSetup) -> Result<()> {
-    let twice = p.margin.checked_mul(2)?;
-    let ok = p.width > Emu::ZERO
+fn check_page(s: &Section) -> Result<()> {
+    let p = &s.page;
+    let sides_ok = p.width > Emu::ZERO
         && p.height > Emu::ZERO
         && p.width.raw() <= MAX_PAGE_SIDE
-        && p.height.raw() <= MAX_PAGE_SIDE
-        && p.margin >= Emu::ZERO
-        && twice < p.width
-        && twice < p.height;
-    if ok {
+        && p.height.raw() <= MAX_PAGE_SIDE;
+    if !sides_ok {
+        return Err(FolioError::Invalid("page size or margin out of range"));
+    }
+    if let Some(m) = &s.margins {
+        return check_margins(m, p);
+    }
+    let twice = p.margin.checked_mul(2)?;
+    if p.margin >= Emu::ZERO && twice < p.width && twice < p.height {
         Ok(())
     } else {
         Err(FolioError::Invalid("page size or margin out of range"))
     }
 }
 
+/// Per-side margins: each at least zero and no wider than the page, and the text area they leave at
+/// least [`MIN_TEXT_POINTS`] wide and high.
+fn check_margins(m: &Margins, p: &PageSetup) -> Result<()> {
+    let min = Emu::from_raw(MIN_TEXT_POINTS.saturating_mul(EMU_PER_POINT));
+    let sides = [m.top, m.right, m.bottom, m.left];
+    if sides
+        .iter()
+        .any(|v| *v < Emu::ZERO || *v > p.width.max(p.height))
+    {
+        return Err(FolioError::Invalid("page margins out of range"));
+    }
+    if m.text_width(p.width)? < min || m.text_height(p.height)? < min {
+        return Err(FolioError::Invalid(
+            "page margins leave less than the minimum text area",
+        ));
+    }
+    Ok(())
+}
+
 fn check_section(s: &Section, limits: &Limits, cells: &mut usize) -> Result<()> {
-    check_page(&s.page)?;
-    let content = s.page.width.checked_sub(s.page.margin.checked_mul(2)?)?;
-    for b in s.blocks.iter().chain(&s.header).chain(&s.footer) {
+    check_page(s)?;
+    let content = s.margins().text_width(s.page.width)?;
+    for b in s
+        .blocks
+        .iter()
+        .chain(&s.header)
+        .chain(&s.footer)
+        .chain(&s.first_header)
+        .chain(s.first_footer.iter().flatten())
+    {
         match b {
-            Block::Heading(h) => check_heading(h)?,
+            Block::Heading(h) => {
+                check_heading(h)?;
+                check_inlines(&h.inlines)?;
+            }
+            Block::Para(p) => check_inlines(&p.inlines)?,
+            Block::Slots(sl) => {
+                for slot in [&sl.left, &sl.centre, &sl.right] {
+                    check_inlines(slot)?;
+                }
+            }
             Block::Table(t) => check_table(t, limits, cells, content)?,
             Block::Image(i) => check_image(i, limits)?,
             Block::List(l) if l.items.is_empty() => {
                 return Err(FolioError::Invalid("list has no items"));
             }
-            Block::List(_) | Block::Para(_) | Block::Field(_) | Block::Break(_) => {}
+            Block::List(l) => {
+                for item in &l.items {
+                    check_inlines(item)?;
+                }
+            }
+            Block::Spacer(h)
+                if *h < Emu::ZERO || h.raw() > MAX_SPACER_POINTS.saturating_mul(EMU_PER_POINT) =>
+            {
+                return Err(FolioError::Invalid("spacer height out of range"));
+            }
+            Block::Field(_) | Block::Break(_) | Block::Spacer(_) | Block::Rule(_) => {}
+        }
+    }
+    Ok(())
+}
+
+/// A width a fill-in blank may have: at least one point, at most [`MAX_BLANK_POINTS`].
+fn check_blank(w: Emu) -> Result<()> {
+    if w >= Emu::from_raw(EMU_PER_POINT)
+        && w.raw() <= MAX_BLANK_POINTS.saturating_mul(EMU_PER_POINT)
+    {
+        Ok(())
+    } else {
+        Err(FolioError::Invalid("blank width out of range"))
+    }
+}
+
+fn check_inlines(items: &[Inline]) -> Result<()> {
+    for i in items {
+        if let Inline::Blank(w) = i {
+            check_blank(*w)?;
         }
     }
     Ok(())
@@ -176,6 +257,41 @@ fn check_table(t: &Table, limits: &Limits, cells: &mut usize, content: Emu) -> R
     let header = usize::try_from(t.repeat_header_rows).unwrap_or(usize::MAX);
     if header > t.rows.len() {
         return Err(FolioError::Invalid("more header rows than rows"));
+    }
+    if t.column_specs
+        .iter()
+        .any(|c| c.align == Some(Align::Justify))
+    {
+        return Err(FolioError::Invalid("justified text is for paragraphs"));
+    }
+    check_rules(t)
+}
+
+/// The rule columns of a table: `rules_from_col` is inside the grid and no cell of a row that
+/// carries rules starts before it and ends after it, so the rule of every writer covers the same
+/// cells (a DOCX border belongs to a whole cell).
+fn check_rules(t: &Table) -> Result<()> {
+    let Some(from) = t.rules_from_col else {
+        return Ok(());
+    };
+    if from >= t.columns {
+        return Err(FolioError::Invalid("rules_from_col is outside the table"));
+    }
+    for r in t
+        .rows
+        .iter()
+        .filter(|r| matches!(r.role, RowRole::Subtotal | RowRole::Total))
+    {
+        let mut col = 0_u32;
+        for c in &r.cells {
+            let end = col.saturating_add(c.span);
+            if col < from && end > from {
+                return Err(FolioError::Invalid(
+                    "a ruled row has a cell that spans the first rule column",
+                ));
+            }
+            col = end;
+        }
     }
     Ok(())
 }
@@ -228,12 +344,22 @@ fn check_cell(c: &Cell) -> Result<()> {
     if c.span == 0 {
         return Err(FolioError::Invalid("cell span is zero"));
     }
-    if let CellValue::Number(n) = &c.value {
-        if !is_decimal(n) {
-            return Err(FolioError::Invalid("number is not a plain decimal"));
-        }
+    if c.indent > MAX_CELL_INDENT {
+        return Err(FolioError::Invalid("cell indent level is above 8"));
     }
-    Ok(())
+    if c.align == Some(Align::Justify) {
+        return Err(FolioError::Invalid("justified text is for paragraphs"));
+    }
+    match &c.value {
+        CellValue::Number(n) if !is_decimal(n) => {
+            Err(FolioError::Invalid("number is not a plain decimal"))
+        }
+        CellValue::Date(d) if crate::print::excel_serial(d).is_none() => Err(FolioError::Invalid(
+            "date is not a calendar date from 1900-01-01 to 9999-12-31",
+        )),
+        CellValue::Blank(w) => check_blank(*w),
+        _ => Ok(()),
+    }
 }
 
 /// `-?digits(.digits)?` with no exponent, sign other than a leading minus, or separators.

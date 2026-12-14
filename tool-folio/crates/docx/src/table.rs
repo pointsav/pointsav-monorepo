@@ -4,10 +4,11 @@
 //! Table writer (`w:tbl`). Every cell ends with a paragraph, as the schema requires.
 
 use crate::ctx::{style_id, Ctx};
+use crate::format::{cell_borders, indent, run_props};
 use crate::xml::escape_into;
 use core::fmt::Write;
 use tool_folio_core::{Emu, FolioError, Result, EMU_PER_TWIP};
-use tool_folio_ir::{cell_align, column_edges, Align, Cell, CellValue, Row, Table};
+use tool_folio_ir::{cell_align, column_edges, Align, Cell, CellValue, Row, RowRole, Table};
 
 /// Equal column widths over `total` twips; the remainder goes to the last column.
 fn grid(total: i64, columns: u32) -> Result<Vec<i64>> {
@@ -53,7 +54,15 @@ pub(crate) fn table(out: &mut String, t: &Table, cx: &mut Ctx) -> Result<()> {
     };
     out.push_str("<w:tbl><w:tblPr><w:tblW w:w=\"");
     write!(out, "{total}").ok();
-    out.push_str("\" w:type=\"dxa\"/><w:tblLayout w:type=\"fixed\"/></w:tblPr><w:tblGrid>");
+    out.push_str("\" w:type=\"dxa\"/><w:tblLayout w:type=\"fixed\"/>");
+    // A themed table keeps the theme's padding above and below the text of each cell (the sides keep Word's default).
+    if let Some(t) = cx.theme.as_ref() {
+        let pad = crate::format::twips(t.cell_padding)?;
+        if pad > 0 {
+            write!(out, "<w:tblCellMar><w:top w:w=\"{pad}\" w:type=\"dxa\"/><w:bottom w:w=\"{pad}\" w:type=\"dxa\"/></w:tblCellMar>").ok();
+        }
+    }
+    out.push_str("</w:tblPr><w:tblGrid>");
     for w in &widths {
         write!(out, "<w:gridCol w:w=\"{w}\"/>").ok();
     }
@@ -73,6 +82,8 @@ fn row(
     widths: &[i64],
     cx: &mut Ctx,
 ) -> Result<()> {
+    let run_rpr = row_run_props(r, header, cx)?;
+    let from = usize::try_from(t.rules_from_col.unwrap_or(0)).unwrap_or(0);
     out.push_str("<w:tr>");
     if header || !r.can_split {
         out.push_str("<w:trPr>");
@@ -89,37 +100,80 @@ fn row(
         let span = usize::try_from(c.span).map_err(|_| FolioError::Limit("span"))?;
         let end = col.saturating_add(span);
         let w: i64 = widths.get(col..end).unwrap_or(&[]).iter().sum();
-        cell(out, c, (w, cell_align(t, col, c)), cx)?;
+        let ruled = col >= from && matches!(r.role, RowRole::Subtotal | RowRole::Total);
+        let look = CellLook {
+            ruled: ruled.then_some(r.role == RowRole::Total),
+            run_rpr: &run_rpr,
+        };
+        cell(out, c, (w, cell_align(t, col, c)), look, cx)?;
         col = end;
     }
     out.push_str("</w:tr>");
     Ok(())
 }
 
-fn cell(out: &mut String, c: &Cell, (width, align): (i64, Align), cx: &mut Ctx) -> Result<()> {
+/// How the cell of a row with a role looks: whether it carries the rules (`Some(true)` for a total,
+/// whose bottom border is double) and the run properties of the row's text style.
+#[derive(Clone, Copy)]
+struct CellLook<'a> {
+    ruled: Option<bool>,
+    run_rpr: &'a str,
+}
+
+/// The run properties of the cells of a row: with a theme, bold for a repeated header row (as
+/// layout sets it) over the theme's style for the row's role (empty without a theme).
+fn row_run_props(r: &Row, header: bool, cx: &Ctx) -> Result<String> {
+    let Some(t) = cx.theme.as_ref() else {
+        return Ok(String::new());
+    };
+    let mut style = t.row_styles.get(&r.role).copied().unwrap_or_default();
+    style.bold |= header;
+    run_props(&style, t.body_family, t.sans_font.as_deref())
+}
+
+fn cell(
+    out: &mut String,
+    c: &Cell,
+    (width, align): (i64, Align),
+    look: CellLook<'_>,
+    cx: &mut Ctx,
+) -> Result<()> {
     write!(out, "<w:tc><w:tcPr><w:tcW w:w=\"{width}\" w:type=\"dxa\"/>").ok();
     if c.span > 1 {
         write!(out, "<w:gridSpan w:val=\"{}\"/>", c.span).ok();
+    }
+    if let Some(total) = look.ruled {
+        out.push_str(&cell_borders(total, &cx.rules())?);
     }
     out.push_str("</w:tcPr><w:p><w:pPr>");
     if !c.role.is_empty() {
         cx.para_roles.insert(c.role.clone());
         write!(out, "<w:pStyle w:val=\"{}\"/>", style_id('P', &c.role)).ok();
     }
+    if c.indent > 0 {
+        let step = cx.indent_step().checked_mul(i64::from(c.indent))?;
+        out.push_str(&indent(step, Emu::ZERO)?);
+    }
     match align {
-        Align::Left => {}
+        Align::Left | Align::Justify => {}
         Align::Right => out.push_str("<w:jc w:val=\"right\"/>"),
         Align::Center => out.push_str("<w:jc w:val=\"center\"/>"),
     }
     out.push_str("</w:pPr>");
     let text = match &c.value {
-        CellValue::Text(t) | CellValue::Number(t) => t.as_str(),
+        CellValue::Text(t) | CellValue::Number(t) | CellValue::Date(t) => t.as_str(),
         CellValue::Bool(true) => "TRUE",
         CellValue::Bool(false) => "FALSE",
-        CellValue::Empty => "",
+        CellValue::Empty | CellValue::Blank(_) => "",
     };
-    if !text.is_empty() {
-        out.push_str("<w:r><w:t xml:space=\"preserve\">");
+    if let CellValue::Blank(w) = &c.value {
+        crate::body::blank_runs(out, *w)?;
+    } else if !text.is_empty() {
+        out.push_str("<w:r>");
+        if !look.run_rpr.is_empty() {
+            write!(out, "<w:rPr>{}</w:rPr>", look.run_rpr).ok();
+        }
+        out.push_str("<w:t xml:space=\"preserve\">");
         escape_into(out, text)?;
         out.push_str("</w:t></w:r>");
     }
@@ -150,6 +204,7 @@ mod tests {
             column_specs: specs,
             repeat_header_rows: 0,
             rows: Vec::new(),
+            rules_from_col: None,
         };
         let tiny = t(vec![
             spec(ColWidth::Fixed(Emu::from_raw(100))),

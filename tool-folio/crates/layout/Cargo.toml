@@ -14,6 +14,7 @@ tool-folio-core = { path = "../core" }
 tool-folio-ir = { path = "../ir" }
 tool-folio-tokens = { path = "../tokens" }
 tool-folio-font = { path = "../font" }
+tool-folio-fonts-tinos = { path = "../fonts-tinos" }
 tool-folio-text = { path = "../text" }
 tool-folio-draw = { path = "../draw" }
 

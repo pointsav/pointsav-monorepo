@@ -173,3 +173,79 @@ Independent reviewer with a geometry checker, python-docx and LibreOffice; 9000 
 - 7 test quality: FIXED. REQ-095 is a random test over sections of different sizes, orientations and margins with header and footer tables, checking every cell rectangle and text line against an independent resolver and alignment rule (399 of 400 documents laid out, 1 refused, 16561 cells and 18349 lines checked); a cross-consumer test compares layout and DOCX widths for random specs on pages of any raw EMU size; the no-spec DOCX bytes are pinned by SHA-256 computed on the pre-F5.9 commit (278957e02, built from `git archive`); adapter tests for items 2 and 3.
 - Deliberate consequence of 4: a table without specs on a page that is not a whole number of twips is now one twip wider or narrower than before (it follows the text area); whole-twip pages are byte-identical to the pre-F5.9 output.
 - Open: tool-typeset truncates body cells with an ellipsis where folio wraps them, so long tables stay taller (REQ-097 notes); the pixel difference of the long tables did not improve with widths alone; rules, indent roles and total or subtotal rules are the next task.
+
+## Review 11: HTML backend (commit dc105bf52)
+
+Independent reviewer with its own tag-balance and id checker (Python html.parser), a copy of the crate with internals exposed, and 27 mutants of the html and ir sources; 6000 generated documents (3681 rendered, 3000 saved and parsed) with hostile text, titles, authors, theme role names and link targets; base64 against Python on every remainder; unit conversion at the i64 extremes; 225 Auto/Percent/Fixed width combinations against the IR column resolver. No browser, HTML conformance validator or CSS parser ran, so no validity claim is made beyond tag balance, nesting, unique ids, brace balance and forbidden tokens. No blocking defect, no injection found. Findings and dispositions:
+
+- 1 tables in a later section were resolved against the first section's width (a Fixed 600 pt column in an 11 in section overflowed a body capped at the first section's 432 pt): FIXED. Every section is its own container with its own max-width, a section whose page differs gets its own class, print lets the page margin decide; tested with 8 in and 11 in sections. From CSS 2.1 reasoning, not a browser.
+- 2 duplicate ids and unreachable heading links: FIXED. The first anchor in document order keeps its id, repeats are suffixed `~2`, `~3` (the name encoding never produces `~`), `#h-<digits>` reaches the body heading, any other fragment maps to the anchor id.
+- 3 REQ-098 meta order wording: FIXED (charset first, then the policy), asserted by a test.
+- 4 allocation wording overstated: REWORDED (the returned string and body buffer never pass the cap; the transient peak can be a small multiple). Copies not reduced.
+- 5 mutation survivors (supplementary-plane noncharacters, image room check before encoding, CMYK magenta and yellow): tests added; the room check now has its own error message, and that message is the only evidence it ran first.
+- 6 the fuzz oracle passed five broken renderers: FIXED. An attribute-aware checker (own module in xtask) and a generator with hostile roles, links, anchors and both image types; each of the five mutations now fails `cargo xtask fuzz` at the first iterations.
+- Open: no browser rendering of the output; footnotes, rowspan, italic, nested lists and list continuation are not in the IR so not rendered; the old engine's Masthead, Note, Spacer, Footer, Timeline and row-kind classes need IR or adapter work; images are embedded as-is so large images make large files.
+
+## Review 12: formatting core and table row roles (commit 5ffbeadb7)
+
+Independent reviewer on exports of the commit and of dc83792d6; own justification fuzz (399 seeds, about 3000 lines), own row-split geometry cases, schema-order script for DOCX, pdffonts/pdftotext/pdftoppm, python-docx and LibreOffice, and 16 mutants. No high-severity defect. The seven pinned no-feature digests were reproduced on dc83792d6 (so taken before the change); every justified line ended on the right margin.
+
+- 1 HTML applied paragraph settings (indent, leading, space before) to inline runs: FIXED in cb17b62f5. Paragraph declarations are a separate `p.r-<role>` rule; REQ-124 extended across layout, DOCX and HTML.
+- 2 `theme_features` skipped list items, so italic, font and paragraph-format notes were dropped for list text: FIXED. It walks list items and slots.
+- 3 empty `/Artifact BMC EMC` pairs for invisible cells: FIXED. Nothing is wrapped for a rectangle that draws nothing; tagging still creates the cell element (test counts 24 cells).
+- 4 rule-room check applied to PDF only: FIXED. Applied to DOCX and HTML through `check_target_themed`; the DOCX double-border mapping is documented in REQ-121.
+- 5 HTML row-style specificity beat cell roles: FIXED. Row styles use `:where(tr.rr-*) td`.
+- 6 REQ-115 over-claimed bounds: FIXED. Upper bounds added (720 pt on spaces, gaps and text sizes; chrome rule weights above 0 up to 72 pt) and the requirement reworded.
+- 7 tool-typeset adapter failed validation for a subtotal or total cell spanning the rule column: FIXED. The cell is split at the rule column with one note per table (REQ-125).
+- 8 two surviving mutants (`any` for `all` in the split-row top rule; `width < 0` for `width <= 0` in cell indent): FIXED with tests; both now killed.
+- Open: Word, PDF/A and PDF/UA validators not available; XLSX and CSV bytes not pinned.
+
+## Review 13: page chrome, cover, blanks and DOCX images (commit cb17b62f5)
+
+Independent reviewer on an export of the commit; own DOCX image oracle (python-docx 1.2, LibreOffice), about 9000 truncated or mutated PNG and JPEG headers (no panic), rasterised blank-width measurement, 15 mutants. No blocker.
+
+- 1 a cover section after a section with a first-page header showed that header in DOCX (a section with titlePg and no `first` reference inherits the previous one): FIXED. A section with `different_first_page` always writes a first-header part, empty when it has none (a document with no headers or footers at all still writes nothing); test with two sections. The page-chrome DOCX pin was re-pinned once (introduced in cb17b62f5, no consumer); REQ-112 pins unchanged.
+- 2 LibreOffice draws long blanks short (457.5 pt at 468 pt, about total/64): REQ-130 reworded; Word unverified.
+- 3 image dedup by length instead of SHA-256 survived: test with two equal-length different files added.
+- 4 decorative image with alt text kept `descr` (mutant survived): test pins an empty `descr`.
+- 5 DOCX and HTML write slots that wrap or overlap where layout refuses: DOCUMENTED in REQ-126 (only layout can measure text).
+- 6 NUMPAGES counts the cover, so cover plus restarted numbering reads "Page 1 of 4": DOCUMENTED in REQ-127; SECTIONPAGES is an open item.
+- 7 cover break is a `w:br` paragraph; Word may leave an empty line on the next page: DOCUMENTED (REQ-130); `pageBreakBefore` would change pinned bytes, so deferred.
+- 8 newline, tab and CR in alt text were written raw in an attribute: FIXED (`escape_attr_into`, also used for relationship targets and role style names).
+- Open: Word not available; compat adapter split read but its tests need the sibling crate; no browser check of HTML.
+
+## Review 14: paragraph boxes and per-side margins (commit ceb762c43)
+
+Independent reviewer on an export of the commit; full workspace tests, hostile margins (negative, i64 extremes, text area below minimum), 3000 boxed paragraphs, a 4000-word boxed paragraph, a keep_lines box taller than a page, and 15 of 25 planned mutants. No blocker; no panic, overflow or pin change.
+
+- 1 a boxed paragraph whose line fits unboxed failed with `Unsupported("content taller than the page body")` when the box padding made it too tall: FIXED. `Invalid("a paragraph box with its padding is taller than the page body")`; test added.
+- 2 widow/orphan control in a merged box acted on the whole box: FIXED. `Blk::spans` records each paragraph's minimums; a cut inside a paragraph leaves that paragraph's own minimums on both sides.
+- 3 three surviving mutants (tail widow rule, keep-with-next in the merge, `vpad` with one inset): FIXED with `crates/layout/tests/boxes_pagination.rs` (7 tests); each mutant now fails a test.
+- 4 HTML collapses margins inside a box (larger value) where layout adds them: DOCUMENTED in REQ-138.
+- Not run: mutants M16 to M25 (CSS order, `also` dropped, `prev.after` kept and similar); result of M15 not recorded. Mixed margin and no-margin sections and landscape were covered only by the binder test.
+- Open: Word, PDF/A and PDF/UA validators not available.
+
+## Review 15: XLSX print setup, date cells, formula functions (commit 7487b2405)
+
+Independent reviewer on an export of the commit; full workspace tests, schema-order and defined-name inspection of the written XML, date serial and rejection cases, hostile print-setup bounds, a byte comparison of an XLSX with none of the new features against 9ad8e95f5 (identical), and 27 mutants (24 killed, 2 survived, 8 not counted for harness errors). No blocker; no panic, overflow or pin change.
+
+- 1 `print.paper` silently dropped when `landscape_fit_width` is set: FIXED. `paperSize` is written on the landscape `pageSetup`; REQ-150 reworded; test added.
+- 2 two surviving mutants (top plus bottom margin bound; `fit` with `landscape_fit_width`): FIXED with tests; both now killed.
+- 3 the 255 formula-string cap counted Unicode scalars, Excel counts UTF-16 units: FIXED (`len_utf16`); REQ-149 reworded; test with astral characters.
+- 4 a date in a role with its own number format takes that format: DOCUMENTED (REQ-151), no validation added.
+- 5 dates align left as text in flow targets and right in XLSX: DOCUMENTED (REQ-152).
+- Note: the reviewer ran Python in isolated mode, which hides the user-site openpyxl, so it read the XML directly; the openpyxl read-back (paper size, print area, dates, formulas) was run by the build agent and re-run after the fixes.
+- Open: Excel and LibreOffice not available here; schema order was checked against ECMA-376 and by test only. No XLSX or CSV bytes pinned in `baseline.rs`.
+
+## Review 16: formula verifier (commit cd96bdecb)
+
+Independent reviewer on an export of the commit; about 150 formulas checked against documented Excel behaviour, cycle, range, chain and budget probes through the public API, whitelist coupling in both directions, a fuzz and rules check, and 32 mutants (28 killed, 1 killed by hang, 4 survived, all four now covered). No panic, no overflow, no rule broken, no pin change.
+
+- 1 Excel-written caches (0.30000000000000004 for 0.1+0.2, 3.3000000000000003 for 1.1*3) were flagged as wrong: FIXED. A decimal cache with more than 15 significant digits is compared at 15 digits; `Mismatch::comparison` says which rule applied; REQ-159/160 reworded.
+- 2 `Num::div` returned 1 for 1E38/1.2E38 when both mantissas were near the type's limit: FIXED by thinning both operands (flagged inexact); cross-check test added.
+- 3 the work budget did not charge by text length (300 COUNTIF formulas over 32,000-character text cells ran over three minutes): FIXED. Cell reads, range clones, COUNTIF text comparison and text results are charged per 64 bytes; text coercion refuses early.
+- 4 numeric text: spaces only are trimmed; "5%" and "1,000" stay `#VALUE!` (DOCUMENTED); underflow and hard-error policy written into REQ-159.
+- 5 `max_depth` clamped to 512 in the parser; stack figures documented on `CalcLimits`; duplicate sheet names resolve to the first sheet (DOCUMENTED).
+- 6 four surviving mutants (reversed column range, per-cell charge, left-error-first, Date cache) now killed by tests; the concat-cap test is bounded.
+- 7 the 820,000-mutant fuzz figure was not reproducible: replaced by a rerun (123,000 mutants of 41 seeds, seed 3, no panic).
+- Open: Excel unavailable; `"a"+1/0` reports the left error first (unconfirmed against Excel); a 16 or 17 digit cache that differs only past the 15th digit is accepted.

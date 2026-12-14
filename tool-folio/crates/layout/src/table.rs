@@ -9,10 +9,10 @@ use crate::ctx::{Blk, Ctx, Frag};
 use crate::inline::cell_segs;
 use crate::text::{layout_lines, Align, Geom};
 use crate::theme::Style;
-use crate::tree::{FontSlot, Item, ItemKind, NodeId, RectItem, StructRole};
+use crate::tree::{FontSlot, Item, ItemKind, LineItem, NodeId, RectItem, StructRole};
 use std::rc::Rc;
 use tool_folio_core::{Emu, FolioError, Ink, Result};
-use tool_folio_ir::{cell_align, column_edges, Align as CellAlign, Cell, Table};
+use tool_folio_ir::{cell_align, column_edges, Align as CellAlign, Cell, RowRole, Table};
 
 /// One laid-out cell: its lines (items relative to each line's top-left; x is from the
 /// content-box left) and the heights of the first `i` lines for every `i`.
@@ -74,7 +74,24 @@ pub(crate) struct RowSrc {
     cells: Rc<Vec<CellBox>>,
     from: Vec<usize>,
     pad: Emu,
-    rule: (Ink, Emu),
+    /// Colour and width of the cell border, and whether it is drawn.
+    rule: (Ink, Emu, bool),
+    /// The rules of a subtotal or total row.
+    rules: Option<RowRules>,
+}
+
+/// The rules of a subtotal or total row: a single one above (first slice of the row), and for a
+/// total a double one below (last slice). They span `w` from `x0`, in the table's rule colour.
+#[derive(Clone, Copy, Debug)]
+struct RowRules {
+    node: NodeId,
+    x0: Emu,
+    w: Emu,
+    below: bool,
+    single: Emu,
+    double: Emu,
+    gap: Emu,
+    ink: Ink,
 }
 
 impl RowSrc {
@@ -169,7 +186,7 @@ pub(crate) fn column_info(t: &Table, width: Emu) -> Result<(Vec<Emu>, Vec<Option
 
 fn text_align(a: CellAlign) -> Align {
     match a {
-        CellAlign::Left => Align::Left,
+        CellAlign::Left | CellAlign::Justify => Align::Left,
         CellAlign::Right => Align::Right,
         CellAlign::Center => Align::Center,
     }
@@ -190,34 +207,21 @@ pub(crate) fn table_blk(
         return Err(FolioError::Unsupported("table columns too narrow"));
     }
     let hdr = usize::try_from(t.repeat_header_rows).unwrap_or(usize::MAX);
+    check_rule_room(ctx, t)?;
     let mut frags = Vec::new();
-    for (ri, row) in t.rows.iter().enumerate() {
-        let mut cells = Vec::new();
-        let mut col = 0_i64;
-        for (ci, cell) in row.cells.iter().enumerate() {
-            let span = i64::from(cell.span);
-            let x = grid.at(col)?;
-            let end = col.saturating_add(span);
-            let w = grid.at(end)?.checked_sub(x)?;
-            let align = text_align(cell_align(t, usize::try_from(col).unwrap_or(0), cell));
-            let n = node.child(ri).child(ci);
-            let st = Style {
-                slot: if ri < hdr {
-                    FontSlot::Bold
-                } else {
-                    FontSlot::Regular
-                },
-                ..base
-            };
-            cells.push(cell_box(ctx, cell, (x, w), n, (ri < hdr, role, st), align)?);
-            col = end;
-        }
+    for ri in 0..t.rows.len() {
+        let cells = row_cells(ctx, (t, &grid), (ri, ri < hdr), node, (role, base))?;
         frags.push(
             RowSrc {
                 from: vec![0; cells.len()],
                 cells: Rc::new(cells),
                 pad,
-                rule: (ctx.theme.rule_ink, ctx.theme.rule_width),
+                rule: (
+                    ctx.theme.rule_ink,
+                    ctx.theme.rule_width,
+                    ctx.theme.table.grid,
+                ),
+                rules: row_rules(ctx, (t, &grid), ri, node.child(ri))?,
             }
             .frag()?,
         );
@@ -232,6 +236,79 @@ pub(crate) fn table_blk(
     })
 }
 
+/// The rules of a ruled table have to fit in the cell padding they are drawn into.
+fn check_rule_room(ctx: &Ctx<'_>, t: &Table) -> Result<()> {
+    let ruled = t
+        .rows
+        .iter()
+        .any(|r| matches!(r.role, RowRole::Subtotal | RowRole::Total));
+    ctx.theme.check_rule_room(ruled)
+}
+
+/// The laid-out cells of row `ri` (`header`: it is a repeated header row, set bold).
+fn row_cells(
+    ctx: &Ctx<'_>,
+    (t, grid): (&Table, &Grid),
+    (ri, header): (usize, bool),
+    node: NodeId,
+    (role, base): (StructRole, Style),
+) -> Result<Vec<CellBox>> {
+    let Some(row) = t.rows.get(ri) else {
+        return Ok(Vec::new());
+    };
+    let mut cells = Vec::new();
+    let mut col = 0_i64;
+    for (ci, cell) in row.cells.iter().enumerate() {
+        let x = grid.at(col)?;
+        let end = col.saturating_add(i64::from(cell.span));
+        let w = grid.at(end)?.checked_sub(x)?;
+        let align = text_align(cell_align(t, usize::try_from(col).unwrap_or(0), cell));
+        let st = Style {
+            slot: FontSlot {
+                bold: header,
+                ..base.slot.upright()
+            },
+            ..base
+        };
+        let st = ctx.theme.apply_row(row.role, st);
+        let n = node.child(ri).child(ci);
+        cells.push(cell_box(ctx, cell, (x, w), n, (header, role, st), align)?);
+        col = end;
+    }
+    Ok(cells)
+}
+
+/// The rules of row `ri`: for a subtotal or a total, from the first rule column to the right
+/// edge of the table.
+fn row_rules(
+    ctx: &Ctx<'_>,
+    (t, grid): (&Table, &Grid),
+    ri: usize,
+    node: NodeId,
+) -> Result<Option<RowRules>> {
+    let Some(role) = t.rows.get(ri).map(|r| r.role) else {
+        return Ok(None);
+    };
+    if !matches!(role, RowRole::Subtotal | RowRole::Total) {
+        return Ok(None);
+    }
+    let from = match t.rules_from_col {
+        Some(k) => grid.at(i64::from(k))?,
+        None => Emu::ZERO,
+    };
+    let rules = ctx.theme.table;
+    Ok(Some(RowRules {
+        node,
+        x0: from,
+        w: grid.at(i64::from(t.columns))?.checked_sub(from)?,
+        below: role == RowRole::Total,
+        single: rules.single,
+        double: rules.double,
+        gap: rules.double_gap,
+        ink: rules.ink,
+    }))
+}
+
 fn cell_box(
     ctx: &Ctx<'_>,
     cell: &Cell,
@@ -242,14 +319,21 @@ fn cell_box(
 ) -> Result<CellBox> {
     let pad = ctx.theme.cell_padding;
     let base = ctx.theme.apply(&cell.role, base);
-    let g = Geom {
-        x0: x.checked_add(pad)?,
-        width: w.checked_sub(pad.checked_mul(2)?)?,
-        align,
-    };
+    let indent = ctx
+        .theme
+        .cell_indent_step
+        .checked_mul(i64::from(cell.indent))?;
+    let width = w.checked_sub(pad.checked_mul(2)?)?.checked_sub(indent)?;
+    if width <= Emu::ZERO {
+        return Err(FolioError::Unsupported(
+            "cell indent leaves no room for text",
+        ));
+    }
+    let g = Geom::new(x.checked_add(pad)?.checked_add(indent)?, width, align);
     let segs = cell_segs(&cell.value, base, node, role);
     let lines = layout_lines(ctx, &segs, g, base)?;
-    CellBox::new(x, w, node, header.then_some(ctx.theme.header_fill), lines)
+    let shade = header && ctx.theme.table.header_shade;
+    CellBox::new(x, w, node, shade.then_some(ctx.theme.header_fill), lines)
 }
 
 /// Turn the part of `src` not placed yet into items, at most `budget` high when given. Returns
@@ -284,7 +368,48 @@ fn assemble(src: &RowSrc, budget: Option<Emu>) -> Result<(Frag, Vec<usize>)> {
         cell_items(&mut f, c, (*from, *n), (src.pad, src.rule))?;
         next.push(from.saturating_add(*n));
     }
+    if let Some(r) = &src.rules {
+        let top = src.from.iter().all(|f| *f == 0);
+        let bottom = src
+            .cells
+            .iter()
+            .zip(&next)
+            .all(|(c, n)| *n >= c.lines.len());
+        rule_items(&mut f, r, (top, bottom))?;
+    }
     Ok((f, next))
+}
+
+/// One horizontal rule: a stroke of `weight` whose top edge is `top` below the row's top.
+fn rule_item(r: &RowRules, top: Emu, weight: Emu) -> Result<Item> {
+    let half = Emu::from_raw(weight.raw().checked_div(2).unwrap_or(0));
+    Ok(Item {
+        node: r.node,
+        role: StructRole::Artifact,
+        x: r.x0,
+        y: top.checked_add(half)?,
+        kind: ItemKind::Line(LineItem {
+            w: r.w,
+            weight,
+            ink: r.ink,
+        }),
+        repeated: false,
+    })
+}
+
+/// The rules of a subtotal or total row, inside its fragment: the single rule hugs the top edge
+/// of the first slice, the double rule hugs the bottom edge of the last slice of a total.
+fn rule_items(f: &mut Frag, r: &RowRules, (top, bottom): (bool, bool)) -> Result<()> {
+    if top {
+        f.items.push(rule_item(r, Emu::ZERO, r.single)?);
+    }
+    if bottom && r.below {
+        let outer = f.height.checked_sub(r.double)?;
+        let inner = outer.checked_sub(r.double.checked_add(r.gap)?)?;
+        f.items.push(rule_item(r, inner, r.double)?);
+        f.items.push(rule_item(r, outer, r.double)?);
+    }
+    Ok(())
 }
 
 /// Add the cell rectangle and `n` lines starting at `from` to `f`. The rectangle is inset by
@@ -293,9 +418,13 @@ fn cell_items(
     f: &mut Frag,
     c: &CellBox,
     (from, n): (usize, usize),
-    (pad, rule): (Emu, (Ink, Emu)),
+    (pad, (ink, rule_w, grid)): (Emu, (Ink, Emu, bool)),
 ) -> Result<()> {
+    let rule = (ink, rule_w);
     let mut half = Emu::from_raw(rule.1.raw().checked_div(2).unwrap_or(0));
+    if !grid {
+        half = Emu::ZERO;
+    }
     let twice = half.checked_mul(2)?;
     if f.height <= twice || c.w <= twice {
         half = Emu::ZERO;
@@ -310,7 +439,7 @@ fn cell_items(
             w: c.w.checked_sub(twice)?,
             h: f.height.checked_sub(twice)?,
             fill: c.fill,
-            stroke: Some(rule),
+            stroke: grid.then_some(rule),
         }),
         repeated: false,
     });

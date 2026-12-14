@@ -37,13 +37,15 @@ fn text_para(s: &str) -> Block {
         role: String::new(),
         inlines: vec![Inline::Text(s.into())],
         pagination: Pagination::default(),
+        align: None,
     })
 }
 
 // REQ: FOLIO-REQ-031
 #[test]
 fn update_fields_is_set_only_when_fields_need_it() {
-    for f in [FieldKind::Toc, FieldKind::Page, FieldKind::NumPages] {
+    // A table of contents and a total-page count need a refresh; a PAGE field does not (Word fills it as it lays the page out).
+    for f in [FieldKind::Toc, FieldKind::NumPages] {
         let b = render_docx(
             &doc(vec![Section::new(page(), vec![Block::Field(f)])]),
             &Limits::default(),
@@ -54,11 +56,21 @@ fn update_fields_is_set_only_when_fields_need_it() {
         assert!(part(&b, "[Content_Types].xml").contains("/word/settings.xml"));
         assert!(part(&b, "word/_rels/document.xml.rels").contains("Target=\"settings.xml\""));
     }
-    let b = render_docx(
-        &doc(vec![Section::new(page(), vec![text_para("x")])]),
-        &Limits::default(),
-    )
-    .unwrap();
+    for blocks in [vec![Block::Field(FieldKind::Page)], vec![text_para("x")]] {
+        let b = render_docx(&doc(vec![Section::new(page(), blocks)]), &Limits::default()).unwrap();
+        assert!(ZipArchive::parse(&b, &Limits::default())
+            .unwrap()
+            .find("word/settings.xml")
+            .is_none());
+    }
+}
+
+// REQ: FOLIO-REQ-031
+#[test]
+fn a_page_number_in_a_footer_does_not_ask_word_to_update_fields() {
+    let mut s = Section::new(page(), vec![]);
+    s.footer = vec![Block::Field(FieldKind::Page)];
+    let b = render_docx(&doc(vec![s]), &Limits::default()).unwrap();
     assert!(ZipArchive::parse(&b, &Limits::default())
         .unwrap()
         .find("word/settings.xml")
@@ -67,9 +79,14 @@ fn update_fields_is_set_only_when_fields_need_it() {
 
 // REQ: FOLIO-REQ-031
 #[test]
-fn fields_in_footers_also_trigger_update() {
+fn a_total_page_count_in_a_footer_triggers_update() {
     let mut s = Section::new(page(), vec![]);
-    s.footer = vec![Block::Field(FieldKind::Page)];
+    s.footer = vec![Block::Para(Para {
+        role: String::new(),
+        inlines: vec![Inline::FieldRef(FieldKind::NumPages)],
+        pagination: Pagination::default(),
+        align: None,
+    })];
     let b = render_docx(&doc(vec![s]), &Limits::default()).unwrap();
     assert!(part(&b, "word/settings.xml").contains("updateFields"));
 }

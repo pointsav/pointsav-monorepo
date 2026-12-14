@@ -74,6 +74,7 @@ fn para(s: &str) -> Block {
         role: String::new(),
         inlines: text(s),
         pagination: Pagination::default(),
+        align: None,
     })
 }
 
@@ -82,6 +83,7 @@ fn para_in(i: Vec<Inline>) -> Block {
         role: String::new(),
         inlines: i,
         pagination: Pagination::default(),
+        align: None,
     })
 }
 
@@ -99,6 +101,7 @@ fn cell(s: &str) -> Cell {
         span: 1,
         role: String::new(),
         align: None,
+        indent: 0,
     }
 }
 
@@ -514,11 +517,13 @@ fn pages_text_rectangles_fonts_and_info_come_from_the_layout() {
     let mut rows = vec![Row {
         cells: vec![cell("Item"), cell("Amount")],
         can_split: false,
+        role: tool_folio_ir::RowRole::Body,
     }];
     for i in 0..30 {
         rows.push(Row {
             cells: vec![cell(&format!("row {i}")), cell("1.50")],
             can_split: false,
+            role: tool_folio_ir::RowRole::Body,
         });
     }
     let d = doc(vec![
@@ -534,6 +539,7 @@ fn pages_text_rectangles_fonts_and_info_come_from_the_layout() {
             column_specs: Vec::new(),
             repeat_header_rows: 1,
             rows,
+            rules_from_col: None,
         }),
     ]);
     let tree = layout(&d, &Fonts::std14(), &Theme::standard(), &Options::default()).unwrap();
@@ -547,7 +553,9 @@ fn pages_text_rectangles_fonts_and_info_come_from_the_layout() {
             .iter()
             .filter_map(|it| match &it.kind {
                 tool_folio_layout::ItemKind::Text(t) => Some(t.text.clone()),
-                tool_folio_layout::ItemKind::Rect(_) | ItemKind::Image(_) => None,
+                tool_folio_layout::ItemKind::Rect(_) | ItemKind::Image(_) | ItemKind::Line(_) => {
+                    None
+                }
             })
             .collect();
         assert_eq!(pdf.page_text(*p), want, "page {i} text, in paint order");
@@ -699,11 +707,13 @@ fn repeated_header_rows_are_drawn_on_every_page() {
     let mut rows = vec![Row {
         cells: vec![cell("HeadA"), cell("HeadB")],
         can_split: false,
+        role: tool_folio_ir::RowRole::Body,
     }];
     for i in 0..40 {
         rows.push(Row {
             cells: vec![cell(&format!("r{i}")), cell("v")],
             can_split: false,
+            role: tool_folio_ir::RowRole::Body,
         });
     }
     let pdf = Pdf::parse(render(&doc(vec![Block::Table(Table {
@@ -711,6 +721,7 @@ fn repeated_header_rows_are_drawn_on_every_page() {
         column_specs: Vec::new(),
         repeat_header_rows: 1,
         rows,
+        rules_from_col: None,
     })])));
     let pages = pdf.page_ids();
     assert!(pages.len() > 2);
@@ -1235,4 +1246,126 @@ fn distinct_bold_file_with_contents_and_links_puts_every_position_where_layout_d
     let t = pdf.page_text(pages[0]);
     assert!(t.iter().any(|s| s == "Gr\u{fc}\u{df}e"));
     let _ = ItemKind::Rect;
+}
+
+// ---------------------------------------------------------------------------------------
+// Bundled Tinos serif (task F4.6)
+
+/// The `/W` array of a CID font as glyph id to width in 1/1000 em.
+fn cid_widths(d: &str) -> BTreeMap<u16, i64> {
+    let at = d.find("/W [").unwrap() + 4;
+    let end = d.rfind(']').unwrap();
+    let t: Vec<String> = d[at..end]
+        .replace('[', " [ ")
+        .replace(']', " ] ")
+        .split_whitespace()
+        .map(str::to_string)
+        .collect();
+    let mut out = BTreeMap::new();
+    let mut i = 0;
+    while i < t.len() {
+        let first: u16 = t[i].parse().unwrap();
+        assert_eq!(t[i + 1], "[");
+        let mut k = i + 2;
+        let mut g = first;
+        while t[k] != "]" {
+            out.insert(g, t[k].parse().unwrap());
+            g += 1;
+            k += 1;
+        }
+        i = k + 1;
+    }
+    out
+}
+
+// REQ: FOLIO-REQ-109
+#[test]
+fn tinos_pages_embed_one_subset_per_used_face_with_exact_widths_and_text() {
+    use tool_folio_fonts_tinos as tinos;
+    let limits = Limits::default();
+    let fonts = Fonts::tinos(&limits).unwrap();
+    let lines = [
+        "Caf\u{e9} cr\u{e8}me \u{20ac}5 \u{201c}quoted\u{201d}",
+        "The quick brown fox",
+    ];
+    let d = doc(vec![
+        heading(1, "Gr\u{fc}\u{df}e"),
+        para(lines[0]),
+        para(lines[1]),
+        para_in(vec![Inline::Run {
+            role: "bold".into(),
+            text: "Fett".into(),
+        }]),
+        para(&words(3, 150)),
+    ]);
+    let render_it =
+        || render_pdf(&d, &fonts, &Theme::standard(), &RenderOptions::default()).unwrap();
+    let bytes = render_it();
+    assert_eq!(bytes, render_it(), "two renders are byte-identical");
+    let pdf = Pdf::parse(bytes);
+    let all: String = (1..pdf.objs.len()).map(|i| pdf.dict(i)).collect();
+    assert_eq!(all.matches("/FontFile2").count(), 2, "one per used face");
+    assert_eq!(all.matches("/Subtype /CIDFontType2").count(), 2);
+
+    let pages = pdf.page_ids();
+    assert!(pages.len() >= 2, "the synthetic set spans pages");
+    let mut seen = std::collections::BTreeSet::new();
+    for page in &pages {
+        for (_, obj) in pdf.page_fonts(*page) {
+            seen.insert(obj);
+        }
+    }
+    assert_eq!(seen.len(), 2, "one font object per face across all pages");
+    let mut names = Vec::new();
+    for obj in &seen {
+        let t0 = pdf.dict(*obj);
+        let base = t0.split("/BaseFont /").nth(1).unwrap();
+        let base = base.split_whitespace().next().unwrap().to_string();
+        let face = if base.ends_with("Tinos-Bold") {
+            tinos::Face::Bold
+        } else {
+            assert!(base.ends_with("Tinos-Regular"), "{base}");
+            tinos::Face::Regular
+        };
+        names.push(base);
+        let font = Font::parse(tinos::bytes(face), &limits).unwrap();
+        tool_folio_font::check_embedding(&font, true).unwrap();
+        let desc = refs_in(&t0[t0.find("/DescendantFonts").unwrap()..])[0];
+        let w = cid_widths(&pdf.dict(desc));
+        assert!(!w.is_empty());
+        for (gid, width) in &w {
+            let adv = i64::from(font.advance(*gid).unwrap());
+            let want = (adv * 1000 + 1024) / 2048;
+            assert_eq!(*width, want, "gid {gid} in {face:?}");
+        }
+        // ToUnicode maps each used glyph back to the character the font maps to it.
+        for (gid, c) in pdf.to_unicode(*obj) {
+            assert_eq!(font.glyph_for(c), Some(gid), "{c:?} in {face:?}");
+        }
+    }
+    assert_eq!(
+        names.iter().filter(|n| n.ends_with("+Tinos-Bold")).count(),
+        1
+    );
+    assert_eq!(
+        names
+            .iter()
+            .filter(|n| n.ends_with("+Tinos-Regular"))
+            .count(),
+        1
+    );
+
+    let t = pdf.page_text(pages[0]);
+    assert_eq!(&t[..4], ["Gr\u{fc}\u{df}e", lines[0], lines[1], "Fett"]);
+}
+
+// REQ: FOLIO-REQ-109
+#[test]
+fn the_standard_fonts_remain_the_default_and_embed_nothing() {
+    let d = doc(vec![para("Plain Helvetica text")]);
+    let bytes = render(&d);
+    let pdf = Pdf::parse(bytes);
+    let all: String = (1..pdf.objs.len()).map(|i| pdf.dict(i)).collect();
+    assert!(!all.contains("/FontFile2") && !all.contains("Tinos"));
+    assert!(all.contains("/BaseFont /Helvetica"));
 }

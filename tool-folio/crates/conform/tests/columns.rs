@@ -76,10 +76,13 @@ fn random_table(r: &mut Rng, content: i64) -> Table {
                     span: 1,
                     role: String::new(),
                     align: None,
+                    indent: 0,
                 })
                 .collect(),
             can_split: true,
+            role: tool_folio_ir::RowRole::Body,
         }],
+        rules_from_col: None,
     };
     let good = {
         let table = t(specs.clone());

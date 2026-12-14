@@ -52,6 +52,7 @@ fn table(specs: Vec<ColumnSpec>, header: u32, rows: Vec<Row>) -> Table {
         column_specs: specs,
         repeat_header_rows: header,
         rows,
+        rules_from_col: None,
     }
 }
 
@@ -722,14 +723,14 @@ fn random_column_specs_give_the_independently_computed_edges_and_alignment_on_ev
                         let (pad, w) = (emu(PAD), x.width.raw());
                         let at = it.x.raw();
                         let want = match expected_align(t, col, &row.cells[c]) {
-                            Align::Left => left + pad,
+                            Align::Left | Align::Justify => left + pad,
                             Align::Right => right - pad - w,
                             Align::Center => left + pad + ((right - left - 2 * pad) - w) / 2,
                         };
                         assert_eq!(at, want, "seed {seed} page {pi} cell {r},{c} {:?}", x.text);
                         lines += 1;
                     }
-                    ItemKind::Image(_) => {}
+                    ItemKind::Image(_) | ItemKind::Line(_) => {}
                 }
             }
         }

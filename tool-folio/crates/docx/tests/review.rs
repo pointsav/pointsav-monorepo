@@ -40,6 +40,7 @@ fn para(role: &str, inl: Vec<Inline>) -> Block {
         role: role.into(),
         inlines: inl,
         pagination: Pagination::default(),
+        align: None,
     })
 }
 fn render(d: &Document) -> Vec<u8> {
@@ -130,9 +131,12 @@ fn parts_and_body_never_end_in_a_bare_table() {
                 span: 1,
                 role: String::new(),
                 align: None,
+                indent: 0,
             }],
             can_split: true,
+            role: tool_folio_ir::RowRole::Body,
         }],
+        rules_from_col: None,
     });
     let mut s = Section::new(page(), vec![tbl.clone()]);
     s.footer = vec![tbl];
@@ -224,7 +228,7 @@ fn empty_run_role_is_plain_text() {
 
 // REQ: FOLIO-REQ-049
 #[test]
-fn images_are_reported_unsupported_by_the_capability_matrix() {
+fn the_capability_matrix_no_longer_rejects_docx_images() {
     use tool_folio_ir::{check_target, Image, ImageFormat, Target};
     let img = Block::Image(Image {
         alt_text: "a".into(),
@@ -235,9 +239,7 @@ fn images_are_reported_unsupported_by_the_capability_matrix() {
         height: Some(Emu::from_points(1).unwrap()),
     });
     let d = doc(vec![Section::new(page(), vec![img])]);
-    assert!(matches!(
-        check_target(&d, Target::Docx),
-        Err(FolioError::Unsupported(_))
-    ));
+    // F5.11 writes DOCX images (REQ-129), so the matrix claims them for DOCX as for the other flow targets.
+    assert!(check_target(&d, Target::Docx).is_ok());
     assert!(check_target(&d, Target::Html).is_ok());
 }

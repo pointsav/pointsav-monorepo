@@ -16,6 +16,9 @@ tool-folio-font = { path = "../font" }
 tool-folio-ir = { path = "../ir" }
 tool-folio-layout = { path = "../layout" }
 
+[dev-dependencies]
+tool-folio-fonts-tinos = { path = "../fonts-tinos" }
+
 [lints.rust]
 unsafe_code = "forbid"
 missing_docs = "deny"

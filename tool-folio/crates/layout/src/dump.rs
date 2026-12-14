@@ -10,6 +10,22 @@ use core::fmt::Write;
 use tool_folio_core::Ink;
 use tool_folio_ir::Align;
 
+/// Per-side margins are named only when they differ from the uniform margin.
+fn margins_line(o: &mut String, p: &crate::tree::Page) {
+    if p.margins != tool_folio_ir::Margins::uniform(p.margin) {
+        let m = p.margins;
+        writeln!(
+            o,
+            "  margins top={} right={} bottom={} left={}",
+            m.top.raw(),
+            m.right.raw(),
+            m.bottom.raw(),
+            m.left.raw()
+        )
+        .ok();
+    }
+}
+
 /// Render a page tree as canonical text. Lengths are raw EMU.
 #[must_use]
 pub fn dump(tree: &PageTree) -> String {
@@ -21,6 +37,9 @@ pub fn dump(tree: &PageTree) -> String {
         tree.substituted
     )
     .ok();
+    if tree.fallback_faces > 0 {
+        writeln!(o, "fallback_faces={}", tree.fallback_faces).ok();
+    }
     for (i, p) in tree.pages.iter().enumerate() {
         writeln!(
             o,
@@ -32,6 +51,7 @@ pub fn dump(tree: &PageTree) -> String {
             p.margin.raw()
         )
         .ok();
+        margins_line(&mut o, p);
         p.items.iter().for_each(|it| item(&mut o, it));
         p.links.iter().for_each(|l| link(&mut o, l));
     }
@@ -113,6 +133,13 @@ fn item(o: &mut String, it: &Item) {
             i.h.raw(),
             i.alt
         ),
+        ItemKind::Line(l) => writeln!(
+            o,
+            "{head} line w={} weight={} ink={}",
+            l.w.raw(),
+            l.weight.raw(),
+            ink(l.ink)
+        ),
         ItemKind::Rect(r) => writeln!(
             o,
             "{head} rect w={} h={} fill={} stroke={}",
@@ -171,6 +198,7 @@ fn table_kind(t: &TableInfo) -> String {
                 Some(Align::Left) => "left",
                 Some(Align::Right) => "right",
                 Some(Align::Center) => "center",
+                Some(Align::Justify) => "justify",
             })
             .collect();
         write!(s, " widths={widths:?} aligns={aligns:?}").ok();

@@ -16,6 +16,10 @@ pub enum Std14 {
     Helvetica,
     /// Helvetica-Bold.
     HelveticaBold,
+    /// Helvetica-Oblique: the widths of Helvetica (the Adobe AFM files list identical widths).
+    HelveticaOblique,
+    /// Helvetica-BoldOblique: the widths of Helvetica-Bold.
+    HelveticaBoldOblique,
 }
 
 /// U+0020..U+007E.
@@ -143,8 +147,12 @@ type Tables = (
 impl Std14 {
     fn tables(self) -> Tables {
         match self {
-            Self::Helvetica => (&HELVETICA_ASCII, &HELVETICA_LATIN1, &HELVETICA_EXTRA, 556),
-            Self::HelveticaBold => (&BOLD_ASCII, &BOLD_LATIN1, &BOLD_EXTRA, 611),
+            Self::Helvetica | Self::HelveticaOblique => {
+                (&HELVETICA_ASCII, &HELVETICA_LATIN1, &HELVETICA_EXTRA, 556)
+            }
+            Self::HelveticaBold | Self::HelveticaBoldOblique => {
+                (&BOLD_ASCII, &BOLD_LATIN1, &BOLD_EXTRA, 611)
+            }
         }
     }
 
@@ -154,6 +162,8 @@ impl Std14 {
         match self {
             Self::Helvetica => "Helvetica",
             Self::HelveticaBold => "Helvetica-Bold",
+            Self::HelveticaOblique => "Helvetica-Oblique",
+            Self::HelveticaBoldOblique => "Helvetica-BoldOblique",
         }
     }
 

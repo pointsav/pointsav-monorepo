@@ -10,9 +10,7 @@ use crate::ctx::{Blk, Ctx};
 use crate::headings::TocEntry;
 use crate::text::{layout_lines, Seg};
 use crate::theme::Style;
-use crate::tree::{
-    BoxRect, FontSlot, Item, ItemKind, LinkAnnot, LinkTarget, NodeId, StructRole, TextItem,
-};
+use crate::tree::{BoxRect, Item, ItemKind, LinkAnnot, LinkTarget, NodeId, StructRole, TextItem};
 use tool_folio_core::{Emu, FolioError, Result};
 
 /// Most dots in one leader.
@@ -72,7 +70,7 @@ fn entry_blk(bc: &BlockCx<'_>, e: &TocEntry, node: NodeId) -> Result<Blk> {
             .iter()
             .filter_map(|i| match &i.kind {
                 ItemKind::Text(x) => i.x.checked_add(x.width).ok(),
-                ItemKind::Rect(_) | ItemKind::Image(_) => None,
+                ItemKind::Rect(_) | ItemKind::Image(_) | ItemKind::Line(_) => None,
             })
             .max()
             .unwrap_or(indent);
@@ -119,7 +117,7 @@ fn text_item(node: NodeId, role: StructRole, x: Emu, y: Emu, t: TextItem) -> Ite
 /// Regular-face text of the entry's style.
 fn run(st: Style, (asc, desc): (Emu, Emu), w: Emu, text: String) -> TextItem {
     TextItem {
-        font: FontSlot::Regular,
+        font: st.slot.upright(),
         size: st.size,
         ink: st.ink,
         width: w,
@@ -138,9 +136,12 @@ fn leader(
     num_x: Emu,
 ) -> Result<Option<(Emu, TextItem)>> {
     let gap = ctx.theme.marker_gap;
-    let (dot_w, _) =
-        ctx.fonts
-            .width(FontSlot::Regular, '.', tl.base.size, ctx.opts.missing_glyph)?;
+    let (dot_w, _) = ctx.fonts.width(
+        tl.base.slot.upright(),
+        '.',
+        tl.base.size,
+        ctx.opts.missing_glyph,
+    )?;
     let room = num_x
         .checked_sub(gap)?
         .checked_sub(tl.title_end.checked_add(gap)?)?;
@@ -160,7 +161,7 @@ fn leader(
 
 /// Add the dot leader and the page number to the last line of an entry, and one link over both.
 fn add_tail(ctx: &Ctx<'_>, f: &mut crate::ctx::Frag, tl: &Tail<'_>) -> Result<()> {
-    let ext = ctx.fonts.extents(FontSlot::Regular, tl.base.size)?;
+    let ext = ctx.fonts.extents(tl.base.slot.upright(), tl.base.size)?;
     let num_x = tl.width.checked_sub(tl.label_w)?;
     let mut link_x = num_x;
     // The link starts where the title ends, so the gap before the leader is clickable.

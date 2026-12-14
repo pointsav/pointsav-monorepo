@@ -5,7 +5,9 @@
 //! [`cell`] matches `Feature` exhaustively, so adding a feature fails to compile until a row is
 //! written for every target.
 
-use crate::model::{Block, Body, CellValue, Document, FieldKind, ImageFormat, Inline};
+use crate::model::{
+    Align, Block, Body, CellValue, Document, FieldKind, ImageFormat, Inline, RowRole,
+};
 use tool_folio_core::{FolioError, Result};
 
 /// An output format.
@@ -67,6 +69,37 @@ pub enum Feature {
     FlowBody,
     /// Numeric cells.
     NumberCell,
+    /// Italic text, from a theme role.
+    Italic,
+    /// Per-paragraph alignment, indent, spacing, leading and keep rules (a paragraph's own
+    /// `align`, or a theme role's paragraph style).
+    ParaFormat,
+    /// Justified paragraphs.
+    Justify,
+    /// Table row roles (subtotal and total rules, banner and opening rows).
+    RowRoles,
+    /// Indentation levels in table cells.
+    CellIndent,
+    /// Spacer blocks.
+    Spacer,
+    /// A serif or sans family chosen by a theme role.
+    FontFamily,
+    /// A rule round a paragraph, from a theme role.
+    ParaBox,
+    /// A horizontal rule block (under a header, above a footer, or in the body).
+    Rule,
+    /// A line of left, centre and right slots (the usual page header or footer line).
+    Slots,
+    /// A section whose first page has its own header and footer (or none: a cover page).
+    FirstPage,
+    /// A fill-in blank, inline or as a table cell.
+    Blank,
+    /// A section with its own margin on each side (`Section::margins`).
+    SideMargins,
+    /// A date cell (`CellValue::Date`), in a sheet or a table.
+    DateCell,
+    /// A sheet's print setup (`Sheet::print`).
+    PrintSetup,
 }
 
 /// Support for `(feature, target)`, in the order Pdf, Docx, Html, Xlsx, Csv.
@@ -74,24 +107,25 @@ fn cell(f: Feature) -> [Support; 5] {
     use Support::{Degraded as D, Native as N, Rejected as R};
     let flow_only = R("flow content has no sheet form");
     match f {
-        Feature::Text | Feature::List | Feature::Links => [N, N, N, flow_only, flow_only],
-        Feature::ImagePng | Feature::ImageJpeg => [
-            N,
-            R("DOCX images are not written yet"),
-            N,
-            flow_only,
-            flow_only,
-        ],
+        Feature::Text | Feature::List | Feature::Links | Feature::ImagePng | Feature::ImageJpeg => {
+            [N, N, N, flow_only, flow_only]
+        }
         Feature::Table => [N, N, N, D("table becomes a sheet region"), D("rows only")],
         Feature::ColumnSpan => [N, N, N, N, R("CSV has no merged cells")],
         Feature::ColumnLayout => [
             N,
             N,
-            D("widths and alignment not written to HTML yet"),
+            N,
             D("cell alignment is not written to a sheet; widths are the sheet's col_widths"),
             D("no widths or alignment in CSV"),
         ],
-        Feature::RepeatHeader => [N, N, D("not repeated in HTML"), N, D("header row only")],
+        Feature::RepeatHeader => [
+            N,
+            N,
+            D("repeated only when printed (thead)"),
+            N,
+            D("header row only"),
+        ],
         Feature::PageFields => [N, N, D("no pages in HTML"), flow_only, flow_only],
         Feature::Toc => [
             N,
@@ -104,12 +138,110 @@ fn cell(f: Feature) -> [Support; 5] {
         Feature::Workbook => [
             R("sheets have no page form yet"),
             R("no sheet form"),
-            N,
+            R("HTML output of a workbook is not written yet"),
             N,
             N,
         ],
         Feature::FlowBody => [N, N, N, R("no flow form"), R("no flow form")],
         Feature::NumberCell => [N, N, N, N, N],
+        Feature::Italic
+        | Feature::ParaFormat
+        | Feature::Justify
+        | Feature::RowRoles
+        | Feature::CellIndent
+        | Feature::Spacer
+        | Feature::FontFamily
+        | Feature::ParaBox => format_cell(f),
+        Feature::Rule | Feature::Slots | Feature::FirstPage | Feature::Blank => chrome_cell(f),
+        Feature::SideMargins => [N, N, N, flow_only, flow_only],
+        Feature::DateCell | Feature::PrintSetup => sheet_cell(f),
+    }
+}
+
+/// Support for the date and print-setup features, in the same order as [`cell`].
+fn sheet_cell(f: Feature) -> [Support; 5] {
+    use Support::{Degraded as D, Native as N, Rejected as R};
+    let text = D("a date is shown as yyyy-mm-dd text");
+    match f {
+        Feature::DateCell => [
+            text,
+            text,
+            text,
+            N,
+            D("a date is written as yyyy-mm-dd text"),
+        ],
+        Feature::PrintSetup => [
+            R("print setup belongs to a sheet"),
+            R("print setup belongs to a sheet"),
+            R("print setup belongs to a sheet"),
+            N,
+            D("print setup is ignored in CSV"),
+        ],
+        _ => [R("not a sheet feature"); 5],
+    }
+}
+
+/// Support for the page-chrome and form features, in the same order as [`cell`].
+fn chrome_cell(f: Feature) -> [Support; 5] {
+    use Support::{Degraded as D, Native as N, Rejected as R};
+    let flow_only = R("flow content has no sheet form");
+    match f {
+        Feature::Rule | Feature::Slots => [N, N, N, flow_only, flow_only],
+        Feature::FirstPage => [
+            N,
+            N,
+            D("HTML has no pages: a section's first-page header and footer are not written"),
+            flow_only,
+            flow_only,
+        ],
+        Feature::Blank => [
+            N,
+            N,
+            N,
+            D("a blank is an empty cell in a sheet"),
+            D("a blank is an empty field in CSV"),
+        ],
+        _ => [R("not a page-chrome feature"); 5],
+    }
+}
+
+/// Support for the formatting features, in the same order as [`cell`].
+fn format_cell(f: Feature) -> [Support; 5] {
+    use Support::{Degraded as D, Native as N, Rejected as R};
+    let flow_only = R("flow content has no sheet form");
+    match f {
+        Feature::Italic => [
+            N,
+            N,
+            N,
+            D("italic is not written to a sheet"),
+            D("no text style in CSV"),
+        ],
+        Feature::ParaFormat | Feature::Justify | Feature::Spacer | Feature::ParaBox => {
+            [N, N, N, flow_only, flow_only]
+        }
+        Feature::RowRoles => [
+            N,
+            N,
+            N,
+            D("row roles are ignored in a sheet"),
+            D("row roles are ignored in CSV"),
+        ],
+        Feature::CellIndent => [
+            N,
+            N,
+            N,
+            D("cell indent is ignored in a sheet"),
+            D("cell indent is ignored in CSV"),
+        ],
+        Feature::FontFamily => [
+            N,
+            N,
+            D("a generic family stack: the reader chooses the font"),
+            D("no font family is written to a sheet"),
+            D("no font family in CSV"),
+        ],
+        _ => [R("not a formatting feature"); 5],
     }
 }
 
@@ -141,62 +273,133 @@ pub fn features(doc: &Document) -> Vec<Feature> {
     match &doc.body {
         Body::Flow(sections) => {
             add(Feature::FlowBody);
-            for b in sections
-                .iter()
-                .flat_map(|s| s.blocks.iter().chain(&s.header).chain(&s.footer))
-            {
+            if sections.iter().any(|s| s.different_first_page) {
+                add(Feature::FirstPage);
+            }
+            if sections.iter().any(|s| s.margins.is_some()) {
+                add(Feature::SideMargins);
+            }
+            for b in sections.iter().flat_map(|s| {
+                s.blocks
+                    .iter()
+                    .chain(&s.header)
+                    .chain(&s.footer)
+                    .chain(&s.first_header)
+                    .chain(s.first_footer.iter().flatten())
+            }) {
                 block_features(b, &mut add);
             }
         }
-        Body::Workbook(sheets) => {
-            add(Feature::Workbook);
-            for c in sheets.iter().flat_map(|s| &s.rows).flat_map(|r| &r.cells) {
-                if matches!(c.value, CellValue::Number(_)) {
-                    add(Feature::NumberCell);
-                }
-                if c.span > 1 {
-                    add(Feature::ColumnSpan);
-                }
-                if c.align.is_some() {
-                    add(Feature::ColumnLayout);
-                }
-            }
-        }
+        Body::Workbook(sheets) => workbook_features(sheets, &mut add),
     }
     out
 }
 
+fn workbook_features(sheets: &[crate::model::Sheet], add: &mut impl FnMut(Feature)) {
+    add(Feature::Workbook);
+    if sheets.iter().any(|s| !s.print.is_default()) {
+        add(Feature::PrintSetup);
+    }
+    if sheets
+        .iter()
+        .flat_map(|s| &s.rows)
+        .any(|r| r.role != RowRole::Body)
+    {
+        add(Feature::RowRoles);
+    }
+    for c in sheets.iter().flat_map(|s| &s.rows).flat_map(|r| &r.cells) {
+        if c.indent > 0 {
+            add(Feature::CellIndent);
+        }
+        if matches!(c.value, CellValue::Number(_)) {
+            add(Feature::NumberCell);
+        }
+        if matches!(c.value, CellValue::Blank(_)) {
+            add(Feature::Blank);
+        }
+        if matches!(c.value, CellValue::Date(_)) {
+            add(Feature::DateCell);
+        }
+        if c.span > 1 {
+            add(Feature::ColumnSpan);
+        }
+        if c.align.is_some() {
+            add(Feature::ColumnLayout);
+        }
+    }
+}
+
 fn block_features(b: &Block, add: &mut impl FnMut(Feature)) {
     match b {
-        Block::Para(p) => inline_features(&p.inlines, add),
+        Block::Para(p) => {
+            inline_features(&p.inlines, add);
+            match p.align {
+                None => {}
+                Some(Align::Justify) => {
+                    add(Feature::ParaFormat);
+                    add(Feature::Justify);
+                }
+                Some(_) => add(Feature::ParaFormat),
+            }
+        }
+        Block::Spacer(_) => add(Feature::Spacer),
+        Block::Rule(_) => add(Feature::Rule),
+        Block::Slots(s) => {
+            add(Feature::Slots);
+            for slot in [&s.left, &s.centre, &s.right] {
+                inline_features(slot, add);
+            }
+        }
         Block::Heading(h) => inline_features(&h.inlines, add),
         Block::List(l) => {
             add(Feature::List);
             l.items.iter().for_each(|i| inline_features(i, add));
         }
-        Block::Table(t) => {
-            add(Feature::Table);
-            if t.repeat_header_rows > 0 {
-                add(Feature::RepeatHeader);
-            }
-            if t.rows.iter().flat_map(|r| &r.cells).any(|c| c.span > 1) {
-                add(Feature::ColumnSpan);
-            }
-            if !t.column_specs.is_empty()
-                || t.rows
-                    .iter()
-                    .flat_map(|r| &r.cells)
-                    .any(|c| c.align.is_some())
-            {
-                add(Feature::ColumnLayout);
-            }
-        }
+        Block::Table(t) => table_features(t, add),
         Block::Image(i) => add(match i.format {
             ImageFormat::Png => Feature::ImagePng,
             ImageFormat::Jpeg => Feature::ImageJpeg,
         }),
         Block::Field(k) => add(field_feature(*k)),
         Block::Break(_) => add(Feature::Breaks),
+    }
+}
+
+fn table_features(t: &crate::model::Table, add: &mut impl FnMut(Feature)) {
+    add(Feature::Table);
+    if t.repeat_header_rows > 0 {
+        add(Feature::RepeatHeader);
+    }
+    if t.rows.iter().flat_map(|r| &r.cells).any(|c| c.span > 1) {
+        add(Feature::ColumnSpan);
+    }
+    if t.rows.iter().any(|r| r.role != RowRole::Body) {
+        add(Feature::RowRoles);
+    }
+    if t.rows
+        .iter()
+        .flat_map(|r| &r.cells)
+        .any(|c| matches!(c.value, CellValue::Blank(_)))
+    {
+        add(Feature::Blank);
+    }
+    if t.rows
+        .iter()
+        .flat_map(|r| &r.cells)
+        .any(|c| matches!(c.value, CellValue::Date(_)))
+    {
+        add(Feature::DateCell);
+    }
+    if t.rows.iter().flat_map(|r| &r.cells).any(|c| c.indent > 0) {
+        add(Feature::CellIndent);
+    }
+    if !t.column_specs.is_empty()
+        || t.rows
+            .iter()
+            .flat_map(|r| &r.cells)
+            .any(|c| c.align.is_some())
+    {
+        add(Feature::ColumnLayout);
     }
 }
 
@@ -213,6 +416,7 @@ fn inline_features(inlines: &[Inline], add: &mut impl FnMut(Feature)) {
         match i {
             Inline::Link { .. } | Inline::Anchor(_) => add(Feature::Links),
             Inline::FieldRef(k) => add(field_feature(*k)),
+            Inline::Blank(_) => add(Feature::Blank),
             Inline::Text(_) | Inline::Run { .. } | Inline::Highlight(_) => {}
         }
     }

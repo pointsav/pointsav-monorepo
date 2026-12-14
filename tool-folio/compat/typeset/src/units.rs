@@ -44,6 +44,7 @@ pub(crate) fn chrome(p: &TtPage, section: &mut Section) {
             role: "running-header".into(),
             inlines: vec![Inline::Text(h.clone())],
             pagination: Pagination::default(),
+            align: None,
         }));
     }
     if p.page_numbers {
@@ -51,6 +52,7 @@ pub(crate) fn chrome(p: &TtPage, section: &mut Section) {
             role: "page-number".into(),
             inlines: vec![Inline::FieldRef(FieldKind::Page)],
             pagination: Pagination::default(),
+            align: None,
         }));
     }
     section.different_first_page = p.suppress_header_on_first;

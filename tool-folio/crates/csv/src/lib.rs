@@ -90,10 +90,10 @@ fn field(out: &mut String, v: &CellValue, opts: CsvOptions) {
                 quoted(out, t);
             }
         }
-        CellValue::Number(n) => out.push_str(n),
+        CellValue::Number(n) | CellValue::Date(n) => out.push_str(n),
         CellValue::Bool(true) => out.push_str("TRUE"),
         CellValue::Bool(false) => out.push_str("FALSE"),
-        CellValue::Empty => {}
+        CellValue::Empty | CellValue::Blank(_) => {}
     }
 }
 

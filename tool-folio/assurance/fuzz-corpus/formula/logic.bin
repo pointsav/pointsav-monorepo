@@ -1,0 +1,1 @@
+AND(NOT(B3),OR(A1<>A2,"x"="X"))&COUNT(A1:C3)&D2&D3

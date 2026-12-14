@@ -30,7 +30,7 @@ use tool_folio_layout::{
 fn text_of(i: &Item) -> Option<&str> {
     match &i.kind {
         ItemKind::Text(t) => Some(t.text.as_str()),
-        ItemKind::Rect(_) | ItemKind::Image(_) => None,
+        ItemKind::Rect(_) | ItemKind::Image(_) | ItemKind::Line(_) => None,
     }
 }
 
@@ -478,7 +478,7 @@ fn header_and_footer_tables_use_the_chrome_size_and_theme_bounds_are_checked() {
         .filter(|i| i.role == StructRole::Footer)
         .filter_map(|i| match &i.kind {
             ItemKind::Text(x) => Some(x.size.raw()),
-            ItemKind::Rect(_) | ItemKind::Image(_) => None,
+            ItemKind::Rect(_) | ItemKind::Image(_) | ItemKind::Line(_) => None,
         })
         .collect();
     assert_eq!(sizes, [th.chrome_size.raw(); 2]);

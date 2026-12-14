@@ -7,9 +7,14 @@ version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
-description = "tool-folio L2: vendored font data (blobs arrive in F4.6)"
+description = "tool-folio L2: vendored Tinos font data (Apache-2.0)"
 
 [dependencies]
+
+[dev-dependencies]
+tool-folio-codec = { path = "../codec" }
+tool-folio-core = { path = "../core" }
+tool-folio-font = { path = "../font" }
 
 [lints.rust]
 unsafe_code = "forbid"

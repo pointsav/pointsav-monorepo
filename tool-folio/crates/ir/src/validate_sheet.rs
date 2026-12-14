@@ -9,9 +9,29 @@ use crate::model::{
 use tool_folio_core::{FolioError, Result};
 
 /// Functions a formula may call. Anything else is rejected, so no output can reach outside the file.
-pub const FORMULA_FUNCTIONS: [&str; 10] = [
-    "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "ROUND", "ABS", "IF", "AND", "OR",
+pub const FORMULA_FUNCTIONS: [&str; 18] = [
+    "SUM",
+    "AVERAGE",
+    "MIN",
+    "MAX",
+    "COUNT",
+    "ROUND",
+    "ABS",
+    "IF",
+    "AND",
+    "OR",
+    "SUMIF",
+    "SUMIFS",
+    "COUNTIF",
+    "COUNTA",
+    "ROUNDDOWN",
+    "UPPER",
+    "IFERROR",
+    "NOT",
 ];
+
+/// The longest string literal Excel accepts in a formula (and so the longest criteria text).
+pub const MAX_FORMULA_STRING: usize = 255;
 
 /// Check the parts of `s` beyond the grid rules.
 pub(crate) fn check_extras(s: &Sheet, limits: &tool_folio_core::Limits) -> Result<()> {
@@ -21,6 +41,14 @@ pub(crate) fn check_extras(s: &Sheet, limits: &tool_folio_core::Limits) -> Resul
         return Err(FolioError::Limit(
             "formulas, validations or conditional formats",
         ));
+    }
+    if !s.print.is_default() {
+        if s.landscape_fit_width && (s.print.orientation.is_some() || s.print.fit.is_some()) {
+            return Err(FolioError::Invalid(
+                "landscape_fit_width and print orientation or fit are exclusive",
+            ));
+        }
+        s.print.check(rows, s.columns)?;
     }
     if s.freeze_cols > s.columns {
         return Err(FolioError::Invalid("more frozen columns than columns"));
@@ -126,7 +154,7 @@ fn cell_at(s: &Sheet, row: u32, col: u32) -> Option<&CellValue> {
 fn check_formula(s: &Sheet, f: &Formula) -> Result<()> {
     match cell_at(s, f.row, f.col) {
         None => return Err(FolioError::Invalid("formula is not on a cell")),
-        Some(CellValue::Empty) => {
+        Some(CellValue::Empty | CellValue::Blank(_)) => {
             return Err(FolioError::Invalid("formula cell needs a cached value"));
         }
         Some(_) => {}
@@ -193,9 +221,38 @@ pub fn check_formula_text(t: &str) -> Result<()> {
     if in_str {
         return Err(FolioError::Invalid("unterminated string in formula"));
     }
+    check_string_lengths(t)?;
     check_edges(t)?;
     if depth != 0 {
         return Err(FolioError::Invalid("unbalanced parentheses in formula"));
+    }
+    Ok(())
+}
+
+/// Every string literal is at most [`MAX_FORMULA_STRING`] characters once its doubled quotes
+/// (`""`) count as one.
+fn check_string_lengths(t: &str) -> Result<()> {
+    // Excel counts UTF-16 code units, as the sheet-name check does.
+    let mut chars = t.chars().peekable();
+    let mut in_str = false;
+    let mut len = 0_usize;
+    while let Some(c) = chars.next() {
+        if c != '"' {
+            if in_str {
+                len = len.saturating_add(c.len_utf16());
+            }
+        } else if in_str && chars.peek() == Some(&'"') {
+            chars.next();
+            len = len.saturating_add(1);
+        } else {
+            in_str = !in_str;
+            len = 0;
+        }
+        if len > MAX_FORMULA_STRING {
+            return Err(FolioError::Invalid(
+                "formula string is longer than 255 UTF-16 units",
+            ));
+        }
     }
     Ok(())
 }

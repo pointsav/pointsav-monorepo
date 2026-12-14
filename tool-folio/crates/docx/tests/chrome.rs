@@ -19,6 +19,7 @@ fn para(inl: Vec<Inline>) -> Block {
         role: "chrome".into(),
         inlines: inl,
         pagination: Pagination::default(),
+        align: None,
     })
 }
 fn doc(sections: Vec<Section>) -> Document {
@@ -60,7 +61,10 @@ fn header_and_footer_parts_references_and_content_types() {
     assert!(d.contains("<w:headerReference w:type=\"default\" r:id=\"rIdH1\"/>"));
     assert!(d.contains("<w:footerReference w:type=\"default\" r:id=\"rIdF1\"/>"));
     assert!(d.contains("<w:footerReference w:type=\"first\" r:id=\"rIdF1\"/>"));
-    assert!(!d.contains("<w:headerReference w:type=\"first\""));
+    // A distinct first page with no first header still gets an (empty) first-header part, so the section does
+    // not inherit the previous section's first-page header.
+    assert!(d.contains("<w:headerReference w:type=\"first\" r:id=\"rIdH1f\"/>"));
+    assert!(!part(&b, "word/header1f.xml").contains("<w:t"));
     assert!(d.contains("<w:titlePg/>"));
     // References precede page geometry in sectPr.
     assert!(d.find("headerReference").unwrap() < d.find("<w:pgSz").unwrap());
@@ -122,4 +126,80 @@ fn chrome_is_validated_too() {
         render_docx(&doc(vec![s]), &Limits::default()),
         Err(FolioError::Invalid(_))
     ));
+}
+
+// REQ: FOLIO-REQ-029
+#[test]
+fn a_first_page_has_its_own_header_and_footer() {
+    let mut s = Section::new(page(), vec![para(vec![Inline::Text("body".into())])]);
+    s.header = vec![para(vec![Inline::Text("Running".into())])];
+    s.footer = vec![para(vec![Inline::FieldRef(FieldKind::Page)])];
+    s.different_first_page = true;
+    s.first_header = vec![para(vec![Inline::Text("DRAFT stamp".into())])];
+    s.first_footer = Some(vec![]);
+    let b = render_docx(&doc(vec![s]), &Limits::default()).unwrap();
+    let n = names(&b);
+    for p in [
+        "word/header1.xml",
+        "word/header1f.xml",
+        "word/footer1.xml",
+        "word/footer1f.xml",
+    ] {
+        assert!(n.contains(&p.to_string()), "{p}");
+    }
+    let d = part(&b, "word/document.xml");
+    assert!(d.contains("<w:headerReference w:type=\"first\" r:id=\"rIdH1f\"/>"));
+    assert!(d.contains("<w:footerReference w:type=\"first\" r:id=\"rIdF1f\"/>"));
+    assert!(d.contains("<w:titlePg/>"));
+    assert!(part(&b, "word/header1f.xml").contains("DRAFT stamp"));
+    let first_footer = part(&b, "word/footer1f.xml");
+    assert!(
+        well_formed(&first_footer) && !first_footer.contains("PAGE"),
+        "the first footer is empty"
+    );
+    assert!(part(&b, "word/footer1.xml").contains("PAGE"));
+    let ct = part(&b, "[Content_Types].xml");
+    assert!(ct.contains("/word/header1f.xml") && ct.contains("/word/footer1f.xml"));
+}
+
+// REQ: FOLIO-REQ-029
+#[test]
+fn without_a_first_footer_the_footer_repeats_on_the_first_page_and_there_is_no_first_header() {
+    let mut s = Section::new(page(), vec![para(vec![Inline::Text("body".into())])]);
+    s.footer = vec![para(vec![Inline::FieldRef(FieldKind::Page)])];
+    s.different_first_page = true;
+    let b = render_docx(&doc(vec![s]), &Limits::default()).unwrap();
+    let d = part(&b, "word/document.xml");
+    assert!(d.contains("<w:footerReference w:type=\"first\" r:id=\"rIdF1\"/>"));
+    assert!(!d.contains("headerReference"));
+    assert!(!names(&b).contains(&"word/header1f.xml".to_string()));
+}
+
+// REQ: FOLIO-REQ-029
+#[test]
+fn a_cover_section_after_a_section_with_a_first_page_header_has_an_empty_first_header() {
+    use tool_folio_ir::Cover;
+    let mut first = Section::new(page(), vec![para(vec![Inline::Text("one".into())])]);
+    first.different_first_page = true;
+    first.first_header = vec![para(vec![Inline::Text("FIRST HEADER".into())])];
+    let cover = Cover {
+        offset: Emu::from_points(72).unwrap(),
+        title: "Cover".into(),
+        subtitle: String::new(),
+        date: String::new(),
+        parties: Vec::new(),
+    };
+    let covered = Section::with_cover(page(), &cover, Vec::new());
+    let b = render_docx(&doc(vec![first, covered]), &Limits::default()).unwrap();
+    let d = part(&b, "word/document.xml");
+    assert!(d.contains("<w:headerReference w:type=\"first\" r:id=\"rIdH1f\"/>"));
+    assert!(
+        d.contains("<w:headerReference w:type=\"first\" r:id=\"rIdH2f\"/>"),
+        "the cover section names its own first header"
+    );
+    assert!(part(&b, "word/header1f.xml").contains("FIRST HEADER"));
+    let empty = part(&b, "word/header2f.xml");
+    assert!(well_formed(&empty) && !empty.contains("<w:t") && empty.contains("<w:p/>"));
+    // Its first footer is empty too.
+    assert!(!part(&b, "word/footer2f.xml").contains("<w:t"));
 }

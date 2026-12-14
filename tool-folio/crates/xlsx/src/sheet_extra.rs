@@ -8,7 +8,7 @@ use crate::styles::{Registry, StyleMap};
 use crate::xml::escape_into;
 use core::fmt::Write;
 use tool_folio_core::Result;
-use tool_folio_ir::{CmpOp, Range, Sheet, ValidationKind};
+use tool_folio_ir::{CmpOp, Orientation, Paper, Range, Sheet, ValidationKind};
 
 /// `A1:B2`, or `A1` for a single cell.
 fn sqref(r: &Range) -> String {
@@ -75,4 +75,67 @@ pub(crate) fn validations(out: &mut String, s: &Sheet) -> Result<()> {
     }
     out.push_str("</dataValidations>");
     Ok(())
+}
+
+/// A value in thousandths as a decimal, trailing zeros trimmed (`700` is `0.7`).
+fn milli(v: u32) -> String {
+    let (i, f) = (v / 1000, v % 1000);
+    if f == 0 {
+        i.to_string()
+    } else {
+        format!("{i}.{f:03}").trim_end_matches('0').to_string()
+    }
+}
+
+/// `printOptions`, `pageMargins` and `pageSetup`, in schema order, closing nothing.
+pub(crate) fn print_tail(out: &mut String, s: &Sheet) {
+    let p = &s.print;
+    if p.centre_horizontally {
+        out.push_str("<printOptions horizontalCentered=\"1\"/>");
+    }
+    match &p.margins {
+        None => out.push_str("<pageMargins left=\"0.7\" right=\"0.7\" top=\"0.75\" bottom=\"0.75\" header=\"0.3\" footer=\"0.3\"/>"),
+        Some(m) => {
+            write!(
+                out,
+                "<pageMargins left=\"{}\" right=\"{}\" top=\"{}\" bottom=\"{}\" header=\"{}\" footer=\"{}\"/>",
+                milli(m.left),
+                milli(m.right),
+                milli(m.top),
+                milli(m.bottom),
+                milli(m.header),
+                milli(m.footer)
+            )
+            .ok();
+        }
+    }
+    let paper = match p.paper {
+        Some(Paper::Letter) => " paperSize=\"1\"",
+        Some(Paper::A4) => " paperSize=\"9\"",
+        None => "",
+    };
+    if s.landscape_fit_width {
+        write!(
+            out,
+            "<pageSetup{paper} orientation=\"landscape\" fitToWidth=\"1\" fitToHeight=\"0\"/>"
+        )
+        .ok();
+    } else if p.orientation.is_some() || p.fit.is_some() || p.paper.is_some() {
+        out.push_str("<pageSetup");
+        out.push_str(paper);
+        match p.orientation {
+            Some(Orientation::Portrait) => out.push_str(" orientation=\"portrait\""),
+            Some(Orientation::Landscape) => out.push_str(" orientation=\"landscape\""),
+            None => {}
+        }
+        if let Some(f) = p.fit {
+            write!(
+                out,
+                " fitToWidth=\"{}\" fitToHeight=\"{}\"",
+                f.width, f.height
+            )
+            .ok();
+        }
+        out.push_str("/>");
+    }
 }

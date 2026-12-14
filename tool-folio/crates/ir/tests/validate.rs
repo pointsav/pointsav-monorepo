@@ -34,12 +34,14 @@ fn cell(v: CellValue, span: u32) -> Cell {
         span,
         role: String::new(),
         align: None,
+        indent: 0,
     }
 }
 fn row(cells: Vec<Cell>) -> Row {
     Row {
         cells,
         can_split: true,
+        role: tool_folio_ir::RowRole::Body,
     }
 }
 fn flow(blocks: Vec<Block>) -> Document {
@@ -175,6 +177,7 @@ fn table_grid_rules() {
             column_specs: Vec::new(),
             repeat_header_rows: header,
             rows,
+            rules_from_col: None,
         })])
     };
     let ok = vec![

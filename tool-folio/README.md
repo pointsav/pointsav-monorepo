@@ -1,7 +1,30 @@
 # tool-folio
 
-Owned, native-Rust, zero-third-party-crate rendering engine family (PDF, DOCX, XLSX, CSV; later IFC, DXF, PPTX, .eml). Replaces `tool-typeset` gradually.
+An owned, native-Rust rendering engine family with no third-party crates. A caller builds a typed document (the IR) and tool-folio writes the bytes: PDF, DOCX, HTML, XLSX and CSV. It replaces `tool-typeset` gradually.
 
-Status: skeleton (roadmap task F0.1). Nested standalone workspace, excluded from the monorepo workspace like `service-slm`. Design and state live in the project-source BRIEF set `BRIEF-tool-folio-*`.
+## Status
 
-Licence: Apache-2.0.
+Working, version 0.1.0 for every crate; breaking changes to the IR are possible before 1.0 and are listed in `assurance/REQUIREMENTS.md`.
+
+| Output | Crate | State |
+|---|---|---|
+| PDF | `tool-folio-pdf` | Tagged, PDF/A structure, embedded Tinos serif face, deterministic compression, images, paragraph boxes, page chrome and cover pages |
+| DOCX | `tool-folio-docx` | Styles, tables, headers and footers, images, per-section margins |
+| HTML | `tool-folio-html` | Themed output with loss notes |
+| XLSX | `tool-folio-xlsx` | Workbooks with styles and formulas |
+| CSV | `tool-folio-csv` | Tables |
+| Formula check | `tool-folio-calc` | Exact decimal evaluator and cached-value verifier for sheet formulas |
+
+The facade crate at the root (`src/lib.rs`) is still a skeleton; call the output crates directly. Not yet available: an embedded sans face, per-part page totals, PDF merge, charts. Word itself has not been available to verify DOCX output; LibreOffice and python-docx open it. PDF/A and PDF/UA validators have not been run.
+
+## Using it
+
+Read `CONSUMING.md`: supported entry points, which crates are internal, how to pin a canonical commit, versions, migration from `tool-typeset`, and how to send requests.
+
+## Layout
+
+A nested standalone workspace, excluded from the monorepo workspace like `service-slm`. Library code is in `crates/`; the requirements, trace and verification records are in `assurance/`; `compat/typeset` converts a `tool-typeset` document into the IR; `xtask` runs the project gates (`cargo xtask all`).
+
+## Licence
+
+Apache-2.0. The bundled Tinos fonts are Apache-2.0; provenance and licence text are in `crates/fonts-tinos/`.

@@ -8,6 +8,9 @@
 #![forbid(unsafe_code)]
 
 mod fuzz;
+mod fuzz_formula;
+mod fuzz_html;
+mod fuzz_html_check;
 mod rules;
 mod trace;
 mod util;

@@ -8,7 +8,7 @@
 //! text item's `(x, y)` is its baseline origin; a rectangle's is its lower-left corner.
 
 use tool_folio_core::{Emu, Ink, Result};
-use tool_folio_ir::{Align, ImageFormat};
+use tool_folio_ir::{Align, ImageFormat, Margins};
 
 /// Which part of a section a node belongs to (the second component of a [`NodeId`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -100,13 +100,98 @@ pub enum StructRole {
     Artifact,
 }
 
-/// Which of the two font faces an item uses; the backend maps it to its own font handle.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum FontSlot {
-    /// The regular face.
-    Regular,
-    /// The bold face.
-    Bold,
+/// A font family: the sans faces a `Fonts` is built on, or its serif faces. A `Fonts` that has
+/// no serif faces draws serif text with the sans ones.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Family {
+    /// The default faces (standard-14 Helvetica unless the caller chose others).
+    #[default]
+    Sans,
+    /// The serif faces (the bundled Tinos, which a DOCX document names Times New Roman).
+    Serif,
+}
+
+/// Which face an item uses: a family and a weight and slant. The backend maps it to its own font
+/// handle; a `Fonts` without the exact face falls back (see [`crate::Fonts::face`]).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct FontSlot {
+    /// The family.
+    pub family: Family,
+    /// The bold weight.
+    pub bold: bool,
+    /// The italic (oblique) slant.
+    pub italic: bool,
+}
+
+/// `Regular`, `Bold`, `Italic` and `BoldItalic` for the sans faces (the names the dump used before
+/// there were more), with `Serif` in front for the serif ones.
+impl core::fmt::Debug for FontSlot {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let family = match self.family {
+            Family::Sans => "",
+            Family::Serif => "Serif",
+        };
+        let face = match (self.bold, self.italic) {
+            (false, false) => "Regular",
+            (true, false) => "Bold",
+            (false, true) => "Italic",
+            (true, true) => "BoldItalic",
+        };
+        write!(f, "{family}{face}")
+    }
+}
+
+impl FontSlot {
+    /// The same family, upright and regular weight.
+    #[must_use]
+    pub const fn upright(self) -> Self {
+        Self {
+            family: self.family,
+            bold: false,
+            italic: false,
+        }
+    }
+
+    /// Regular sans.
+    pub const REGULAR: Self = Self::sans(false, false);
+    /// Bold sans.
+    pub const BOLD: Self = Self::sans(true, false);
+    /// Italic sans.
+    pub const ITALIC: Self = Self::sans(false, true);
+    /// Bold italic sans.
+    pub const BOLD_ITALIC: Self = Self::sans(true, true);
+
+    /// A sans slot.
+    #[must_use]
+    pub const fn sans(bold: bool, italic: bool) -> Self {
+        Self {
+            family: Family::Sans,
+            bold,
+            italic,
+        }
+    }
+
+    /// All eight slots in a fixed order: the four sans slots, then the four serif ones.
+    pub const ALL: [Self; 8] = [
+        Self::sans(false, false),
+        Self::sans(true, false),
+        Self::sans(false, true),
+        Self::sans(true, true),
+        Self::serif(false, false),
+        Self::serif(true, false),
+        Self::serif(false, true),
+        Self::serif(true, true),
+    ];
+
+    /// A serif slot.
+    #[must_use]
+    pub const fn serif(bold: bool, italic: bool) -> Self {
+        Self {
+            family: Family::Serif,
+            bold,
+            italic,
+        }
+    }
 }
 
 /// A run of text on one baseline.
@@ -145,6 +230,18 @@ pub struct RectItem {
     pub stroke: Option<(Ink, Emu)>,
 }
 
+/// A horizontal rule: a stroked line segment from the item's position to the right by `w`,
+/// centred on the item's `y`. Always an artifact in tagged output.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LineItem {
+    /// Length.
+    pub w: Emu,
+    /// Stroke width.
+    pub weight: Emu,
+    /// Stroke colour.
+    pub ink: Ink,
+}
+
 /// An image drawn at the item's position (its lower-left corner).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImageItem {
@@ -167,6 +264,8 @@ pub enum ItemKind {
     Rect(RectItem),
     /// An image.
     Image(ImageItem),
+    /// A horizontal rule (a table rule or an underline).
+    Line(LineItem),
 }
 
 /// One distinct image file of a document, shared by every item that draws it.
@@ -251,8 +350,11 @@ pub struct Page {
     pub width: Emu,
     /// Page height.
     pub height: Emu,
-    /// Margin on all four sides; every item lies inside the margin box.
+    /// The uniform margin of the page setup. It is the margin on all four sides unless the section
+    /// has its own per-side margins; [`Page::margins`] always says what was used.
     pub margin: Emu,
+    /// The margin on each side; every item lies inside the margin box.
+    pub margins: Margins,
     /// Zero-based index of the IR section.
     pub section: usize,
     /// The page number shown by a page field (restarts when the section asks for it).
@@ -269,12 +371,11 @@ impl Page {
     /// # Errors
     /// `Limit` on length overflow.
     pub fn content_box(&self) -> Result<BoxRect> {
-        let twice = self.margin.checked_mul(2)?;
         Ok(BoxRect {
-            x: self.margin,
-            y: self.margin,
-            w: self.width.checked_sub(twice)?,
-            h: self.height.checked_sub(twice)?,
+            x: self.margins.left,
+            y: self.margins.bottom,
+            w: self.margins.text_width(self.width)?,
+            h: self.margins.text_height(self.height)?,
         })
     }
 }
@@ -295,6 +396,9 @@ pub struct PageTree {
     pub blocks: Vec<BlockInfo>,
     /// The distinct image files the items draw, in order of first use.
     pub images: Vec<ImageSource>,
+    /// Text items drawn with a face other than the one asked for, because the `Fonts` has no
+    /// italic face (italic falls back to upright, bold italic to bold).
+    pub fallback_faces: usize,
 }
 
 /// What kind of IR block a body block was.
@@ -347,7 +451,7 @@ impl Item {
     pub(crate) fn placed(&self, dx: Emu, dy: Emu, page_h: Emu) -> Result<Item> {
         let top = dy.checked_add(self.y)?;
         let y = match &self.kind {
-            ItemKind::Text(_) => page_h.checked_sub(top)?,
+            ItemKind::Text(_) | ItemKind::Line(_) => page_h.checked_sub(top)?,
             ItemKind::Rect(r) => page_h.checked_sub(top.checked_add(r.h)?)?,
             ItemKind::Image(i) => page_h.checked_sub(top.checked_add(i.h)?)?,
         };

@@ -16,6 +16,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "tool-folio-calc"
+version = "0.1.0"
+dependencies = [
+ "tool-folio-ir",
+]
+
+[[package]]
 name = "tool-folio-codec"
 version = "0.1.0"
 dependencies = [
@@ -26,6 +33,7 @@ dependencies = [
 name = "tool-folio-conform"
 version = "0.1.0"
 dependencies = [
+ "tool-folio-calc",
  "tool-folio-codec",
  "tool-folio-core",
  "tool-folio-csv",
@@ -56,7 +64,9 @@ version = "0.1.0"
 dependencies = [
  "tool-folio-codec",
  "tool-folio-core",
+ "tool-folio-fonts-tinos",
  "tool-folio-ir",
+ "tool-folio-layout",
  "tool-folio-raster",
  "tool-folio-tokens",
 ]
@@ -78,6 +88,11 @@ dependencies = [
 [[package]]
 name = "tool-folio-fonts-tinos"
 version = "0.1.0"
+dependencies = [
+ "tool-folio-codec",
+ "tool-folio-core",
+ "tool-folio-font",
+]
 
 [[package]]
 name = "tool-folio-html"
@@ -106,6 +121,7 @@ dependencies = [
  "tool-folio-core",
  "tool-folio-draw",
  "tool-folio-font",
+ "tool-folio-fonts-tinos",
  "tool-folio-ir",
  "tool-folio-text",
  "tool-folio-tokens",
@@ -118,6 +134,7 @@ dependencies = [
  "tool-folio-codec",
  "tool-folio-core",
  "tool-folio-font",
+ "tool-folio-fonts-tinos",
  "tool-folio-ir",
  "tool-folio-layout",
 ]
@@ -160,7 +177,11 @@ dependencies = [
 name = "tool-folio-xtask"
 version = "0.1.0"
 dependencies = [
+ "tool-folio-calc",
  "tool-folio-codec",
  "tool-folio-core",
  "tool-folio-font",
+ "tool-folio-html",
+ "tool-folio-ir",
+ "tool-folio-layout",
 ]

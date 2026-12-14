@@ -13,6 +13,7 @@ description = "tool-folio L5: golden corpus runner and verifiers"
 tool-folio-core = { path = "../core" }
 tool-folio-codec = { path = "../codec" }
 tool-folio-ir = { path = "../ir" }
+tool-folio-calc = { path = "../calc" }
 tool-folio-layout = { path = "../layout" }
 tool-folio-raster = { path = "../raster" }
 tool-folio-pdf = { path = "../pdf" }

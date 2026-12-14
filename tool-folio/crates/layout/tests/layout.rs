@@ -151,7 +151,7 @@ fn styled_runs_bold_links_and_highlights_split_a_line_into_items() {
     let ItemKind::Text(b) = &items[1].kind else {
         panic!()
     };
-    assert_eq!(b.font, tool_folio_layout::FontSlot::Bold);
+    assert_eq!(b.font, tool_folio_layout::FontSlot::BOLD);
     assert_eq!(items[1].node.path(), &[0, 0, 0, 1]);
 }
 
@@ -356,7 +356,7 @@ fn colspan_cells_cover_their_columns_and_numbers_align_right() {
         .iter()
         .filter_map(|i| match &i.kind {
             ItemKind::Rect(r) => Some((i.node.path().to_vec(), i.x.raw(), r.w.raw())),
-            ItemKind::Text(_) | ItemKind::Image(_) => None,
+            ItemKind::Text(_) | ItemKind::Image(_) | ItemKind::Line(_) => None,
         })
         .collect();
     // 160 pt over 3 columns: 53.33.. pt each, remainder in the last column.
@@ -418,7 +418,7 @@ fn texts_on(p: &tool_folio_layout::Page) -> Vec<String> {
         .iter()
         .filter_map(|i| match &i.kind {
             ItemKind::Text(x) => Some(x.text.clone()),
-            ItemKind::Rect(_) | ItemKind::Image(_) => None,
+            ItemKind::Rect(_) | ItemKind::Image(_) | ItemKind::Line(_) => None,
         })
         .collect()
 }
@@ -456,7 +456,7 @@ fn page_and_page_count_fields_resolve_in_two_passes() {
             .filter(|x| x.role == StructRole::Footer)
             .filter_map(|x| match &x.kind {
                 ItemKind::Text(t) => Some(t.text.clone()),
-                ItemKind::Rect(_) | ItemKind::Image(_) => None,
+                ItemKind::Rect(_) | ItemKind::Image(_) | ItemKind::Line(_) => None,
             })
             .collect();
         assert_eq!(foot, [(i + 1).to_string(), "/".into(), n.to_string()]);
@@ -476,6 +476,22 @@ fn the_first_page_can_drop_the_header_but_keeps_the_footer() {
     assert!(!has(0, "HEAD") && has(0, "FOOT"));
     assert!(has(1, "HEAD") && has(1, "FOOT"));
     // The header and footer sit inside the content box and the body clears them.
+    check_invariants(&t);
+}
+
+// REQ: FOLIO-REQ-058
+#[test]
+fn the_first_page_can_have_its_own_header_and_no_footer() {
+    let mut s = section(setup(200, 300, 20), paras(4, 30));
+    s.header = vec![para("HEAD")];
+    s.footer = vec![para("FOOT")];
+    s.different_first_page = true;
+    s.first_header = vec![para("STAMP")];
+    s.first_footer = Some(vec![]);
+    let t = lay(&doc(vec![s]));
+    let has = |p: usize, w: &str| lines_of(&t, p).iter().any(|l| l == w);
+    assert!(has(0, "STAMP") && !has(0, "HEAD") && !has(0, "FOOT"));
+    assert!(has(1, "HEAD") && has(1, "FOOT") && !has(1, "STAMP"));
     check_invariants(&t);
 }
 

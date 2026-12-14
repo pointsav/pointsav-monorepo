@@ -62,6 +62,7 @@ fn doc(image: Option<Vec<u8>>) -> Document {
                 role: String::new(),
                 inlines: vec![Inline::Text(t.join(" "))],
                 pagination: Pagination::default(),
+                align: None,
             })
         })
         .collect();

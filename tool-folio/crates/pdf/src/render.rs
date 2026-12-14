@@ -17,8 +17,8 @@ use tool_folio_core::{Emu, FolioError, Ink, Limits, Result};
 use tool_folio_font::MissingGlyph;
 use tool_folio_ir::{Document, Meta};
 use tool_folio_layout::{
-    headings, layout, Face, FontSlot, Fonts, HeadingRef, ImageSource, ItemKind, LinkAnnot, NodeId,
-    Options, Page, PageTree, RectItem, TextItem, Theme,
+    headings, layout, Face, FontSlot, Fonts, HeadingRef, ImageSource, ItemKind, LineItem,
+    LinkAnnot, NodeId, Options, Page, PageTree, RectItem, TextItem, Theme,
 };
 
 /// Options for [`render_pdf`]. Nothing here is read from a clock or the environment.
@@ -180,10 +180,9 @@ fn info(meta: &Meta, opts: &RenderOptions) -> Info {
     }
 }
 
-/// The PDF font behind each slot.
+/// The PDF font behind each slot (a slot whose face equals an earlier one shares its font).
 struct Faces {
-    regular: FontId,
-    bold: FontId,
+    ids: BTreeMap<FontSlot, FontId>,
 }
 
 /// Same face: equal standard fonts, or TrueType fonts with the same file bytes.
@@ -203,22 +202,30 @@ fn add_face(pdf: &mut PdfDoc, face: &Face<'_>) -> Result<FontId> {
 }
 
 impl Faces {
+    /// Register the face of every slot, in the order of `FontSlot::ALL` (regular and bold sans
+    /// first, so a document that uses neither italic nor serif gets the font numbers it always had).
     fn register(pdf: &mut PdfDoc, fonts: &Fonts<'_>) -> Result<Self> {
-        let (r, b) = (fonts.face(FontSlot::Regular), fonts.face(FontSlot::Bold));
-        let regular = add_face(pdf, r)?;
-        let bold = if same(r, b) {
-            regular
-        } else {
-            add_face(pdf, b)?
-        };
-        Ok(Self { regular, bold })
+        let mut ids: BTreeMap<FontSlot, FontId> = BTreeMap::new();
+        let mut done: Vec<(&Face<'_>, FontId)> = Vec::new();
+        for slot in FontSlot::ALL {
+            let face = fonts.face(slot);
+            let id = if let Some((_, id)) = done.iter().find(|(f, _)| same(f, face)) {
+                *id
+            } else {
+                let id = add_face(pdf, face)?;
+                done.push((face, id));
+                id
+            };
+            ids.insert(slot, id);
+        }
+        Ok(Self { ids })
     }
 
-    fn id(&self, slot: FontSlot) -> FontId {
-        match slot {
-            FontSlot::Regular => self.regular,
-            FontSlot::Bold => self.bold,
-        }
+    fn id(&self, slot: FontSlot) -> Result<FontId> {
+        self.ids
+            .get(&slot)
+            .copied()
+            .ok_or(FolioError::Invalid("text item uses an unregistered font"))
     }
 }
 
@@ -262,6 +269,15 @@ fn draw_page(
     let mut c = Content::new();
     let mut fill: Option<Ink> = None;
     for it in &page.items {
+        // A rectangle with neither fill nor stroke draws nothing, so it gets no marked content either (an
+        // empty artifact sequence would only be noise in the stream). Tagging still hears of it: a table
+        // cell's rectangle is what makes sure an empty cell has a structure element.
+        if matches!(&it.kind, ItemKind::Rect(r) if r.fill.is_none() && r.stroke.is_none()) {
+            if let Some(b) = tags.as_deref_mut() {
+                let _ = b.classify(it);
+            }
+            continue;
+        }
         let marked = match tags.as_deref_mut() {
             Some(b) => match b.classify(it) {
                 Mark::Artifact(kind) => {
@@ -285,6 +301,7 @@ fn draw_page(
                 draw_text(pdf, &mut c, ids, t, (it.x, it.y), policy)?;
             }
             ItemKind::Rect(r) => draw_rect(&mut c, r, (it.x, it.y))?,
+            ItemKind::Line(l) => draw_line(&mut c, l, (it.x, it.y))?,
             ItemKind::Image(im) => {
                 let id = if let Some(id) = images.get(&im.source) {
                     *id
@@ -314,16 +331,24 @@ fn draw_text(
     (x, y): (Emu, Emu),
     policy: TextPolicy,
 ) -> Result<()> {
-    let font = ids.id(t.font);
+    let font = ids.id(t.font)?;
     let run = pdf.encode_text(font, &t.text, policy)?;
     c.text(t.size, x, y, &run)
 }
 
+/// A horizontal rule: a stroked segment from `(x, y)` to the right, in its own graphics state.
+fn draw_line(c: &mut Content, l: &LineItem, (x, y): (Emu, Emu)) -> Result<()> {
+    c.save()?;
+    c.set_stroke(l.ink)?;
+    c.set_line_width(l.weight)?;
+    c.move_to(x, y)?;
+    c.line_to(x.checked_add(l.w)?, y)?;
+    c.stroke();
+    c.restore()
+}
+
 /// A rectangle: filled, stroked, or both, inside its own graphics state.
 fn draw_rect(c: &mut Content, r: &RectItem, (x, y): (Emu, Emu)) -> Result<()> {
-    if r.fill.is_none() && r.stroke.is_none() {
-        return Ok(());
-    }
     c.save()?;
     if let Some(f) = r.fill {
         c.set_fill(f)?;

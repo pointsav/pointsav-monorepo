@@ -318,6 +318,7 @@ fn para(s: &str) -> Block {
         role: String::new(),
         inlines: text(s),
         pagination: Pagination::default(),
+        align: None,
     })
 }
 
@@ -326,6 +327,7 @@ fn para_in(i: Vec<Inline>) -> Block {
         role: String::new(),
         inlines: i,
         pagination: Pagination::default(),
+        align: None,
     })
 }
 
@@ -343,6 +345,7 @@ fn cell(s: &str, span: u32) -> Cell {
         span,
         role: String::new(),
         align: None,
+        indent: 0,
     }
 }
 
@@ -350,6 +353,7 @@ fn row(cells: Vec<Cell>) -> Row {
     Row {
         cells,
         can_split: false,
+        role: tool_folio_ir::RowRole::Body,
     }
 }
 
@@ -420,6 +424,7 @@ fn sample() -> Document {
                 row(vec![cell("Cash", 1), cell("10.00", 1), cell("12.50", 1)]),
                 row(vec![cell("Note spanning two columns", 2), cell("", 1)]),
             ],
+            rules_from_col: None,
         }),
     ];
     let mut s0 = section(b0, false);
@@ -782,6 +787,7 @@ fn a_header_row_repeated_on_continuation_pages_is_an_artifact_not_a_second_row()
                 column_specs: Vec::new(),
                 repeat_header_rows: 1,
                 rows,
+                rules_from_col: None,
             })],
             false,
         )]),
@@ -1208,6 +1214,7 @@ fn the_structure_has_bounds_of_its_own_so_tagging_adds_no_everyday_failure() {
         column_specs: Vec::new(),
         repeat_header_rows: 0,
         rows: vec![row(vec![cell("a", 1), cell("b", 1)])],
+        rules_from_col: None,
     });
     let shallow = RenderOptions {
         limits: Limits::default().with_max_depth(4),
@@ -1304,6 +1311,7 @@ fn empty_elements_have_no_k_entry_and_the_file_still_reads() {
         column_specs: Vec::new(),
         repeat_header_rows: 0,
         rows,
+        rules_from_col: None,
     })])));
     let t = tree(&pdf);
     assert_eq!(count(&t, "TR"), 3);

@@ -68,6 +68,7 @@ pub(crate) fn para(s: &str) -> Block {
         role: String::new(),
         inlines: text(s),
         pagination: Pagination::default(),
+        align: None,
     })
 }
 
@@ -76,6 +77,7 @@ pub(crate) fn para_with(s: &str, pagination: Pagination) -> Block {
         role: String::new(),
         inlines: text(s),
         pagination,
+        align: None,
     })
 }
 
@@ -84,6 +86,7 @@ pub(crate) fn para_in(inlines: Vec<Inline>) -> Block {
         role: String::new(),
         inlines,
         pagination: Pagination::default(),
+        align: None,
     })
 }
 
@@ -109,6 +112,7 @@ pub(crate) fn cell(s: &str) -> Cell {
         span: 1,
         role: String::new(),
         align: None,
+        indent: 0,
     }
 }
 
@@ -118,6 +122,7 @@ pub(crate) fn num(s: &str) -> Cell {
         span: 1,
         role: String::new(),
         align: None,
+        indent: 0,
     }
 }
 
@@ -129,6 +134,7 @@ pub(crate) fn row(cells: Vec<Cell>) -> Row {
     Row {
         cells,
         can_split: false,
+        role: tool_folio_ir::RowRole::Body,
     }
 }
 
@@ -138,6 +144,7 @@ pub(crate) fn table(columns: u32, header: u32, rows: Vec<Row>) -> Block {
         column_specs: Vec::new(),
         repeat_header_rows: header,
         rows,
+        rules_from_col: None,
     })
 }
 
@@ -175,7 +182,7 @@ pub(crate) fn texts(t: &PageTree) -> Vec<String> {
         .flat_map(|p| &p.items)
         .filter_map(|i| match &i.kind {
             ItemKind::Text(x) => Some(x.text.clone()),
-            ItemKind::Rect(_) | ItemKind::Image(_) => None,
+            ItemKind::Rect(_) | ItemKind::Image(_) | ItemKind::Line(_) => None,
         })
         .collect()
 }
@@ -187,7 +194,7 @@ pub(crate) fn page_texts(t: &PageTree, page: usize) -> Vec<(i64, i64, String)> {
         .iter()
         .filter_map(|i| match &i.kind {
             ItemKind::Text(x) => Some((i.x.raw(), i.y.raw(), x.text.clone())),
-            ItemKind::Rect(_) | ItemKind::Image(_) => None,
+            ItemKind::Rect(_) | ItemKind::Image(_) | ItemKind::Line(_) => None,
         })
         .collect()
 }
@@ -213,6 +220,12 @@ pub(crate) fn check_invariants(t: &PageTree) {
                     it.x.raw() + x.w.raw(),
                     it.y.raw(),
                     it.y.raw() + x.h.raw(),
+                ),
+                ItemKind::Line(x) => (
+                    it.x.raw(),
+                    it.x.raw() + x.w.raw(),
+                    it.y.raw() - x.weight.raw() / 2,
+                    it.y.raw() + x.weight.raw() / 2,
                 ),
                 ItemKind::Rect(x) => {
                     // A stroke is centred on the edge, so it reaches half its width outside.
@@ -349,6 +362,7 @@ fn gen_block(r: &mut Rng) -> Block {
             role: String::new(),
             inlines: gen_inlines(r, true),
             pagination: gen_pagination(r),
+            align: None,
         }),
         45..=59 => Block::Heading(Heading {
             level: 1 + r.below(6) as u8,

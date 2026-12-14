@@ -3,6 +3,7 @@
 
 //! Layout options, the per-pass context and the internal fragment types.
 
+use crate::boxes::BoxSpec;
 use crate::fonts::Fonts;
 use crate::headings::TocEntry;
 use crate::theme::Theme;
@@ -51,6 +52,7 @@ pub(crate) struct Ctx<'a> {
     used_num_pages: Cell<bool>,
     used_page_field: Cell<bool>,
     substituted: Cell<usize>,
+    fallbacks: Cell<usize>,
     items: Cell<usize>,
     chars: Cell<usize>,
     lines: Cell<usize>,
@@ -82,6 +84,7 @@ impl<'a> Ctx<'a> {
             used_num_pages: Cell::new(false),
             used_page_field: Cell::new(false),
             substituted: Cell::new(0),
+            fallbacks: Cell::new(0),
             items: Cell::new(0),
             chars: Cell::new(0),
             lines: Cell::new(0),
@@ -112,6 +115,15 @@ impl<'a> Ctx<'a> {
     pub(crate) fn count_substitutes(&self, n: usize) {
         self.substituted
             .set(self.substituted.get().saturating_add(n));
+    }
+
+    /// Count `n` text items drawn with a fallback face.
+    pub(crate) fn count_fallbacks(&self, n: usize) {
+        self.fallbacks.set(self.fallbacks.get().saturating_add(n));
+    }
+
+    pub(crate) fn fallback_faces(&self) -> usize {
+        self.fallbacks.get()
     }
 
     pub(crate) fn substituted(&self) -> usize {
@@ -245,11 +257,34 @@ pub(crate) struct Blk {
     pub(crate) repeat: usize,
     /// Set on the first `Blk` of a body block: what the block is (recorded when it is placed).
     pub(crate) block: Option<crate::tree::BlockInfo>,
+    /// What the blocks merged into this one were (recorded after `block`, in order).
+    pub(crate) also: Vec<crate::tree::BlockInfo>,
+    /// The box drawn round the block (paragraphs of a boxed role, merged into one block per box).
+    pub(crate) boxed: Option<BoxSpec>,
+    /// The paragraphs merged into a box, each with its own widow and orphan minimums (empty for a block
+    /// that is one paragraph, which uses `min_head` and `min_tail`).
+    pub(crate) spans: Vec<ParaSpan>,
+}
+
+/// One paragraph of a merged box: its first fragment, how many fragments it has and its own widow and
+/// orphan minimums.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ParaSpan {
+    pub(crate) start: usize,
+    pub(crate) len: usize,
+    pub(crate) min_head: usize,
+    pub(crate) min_tail: usize,
 }
 
 impl Blk {
+    /// Height the box adds above and below the lines (nothing without a box).
+    pub(crate) fn vpad(&self) -> Result<Emu> {
+        self.boxed.map_or(Ok(Emu::ZERO), |b| b.inset.checked_mul(2))
+    }
+
+    /// The height of the whole block, the box's padding included.
     pub(crate) fn height(&self) -> Result<Emu> {
-        sum_heights(self.frags.iter())
+        sum_heights(self.frags.iter())?.checked_add(self.vpad()?)
     }
 
     /// True when the block may not be split across pages: it is kept together, or it has too
@@ -259,15 +294,33 @@ impl Blk {
         self.keep_together || (need > 0 && self.frags.len() < need)
     }
 
+    /// True when the block may be cut so that the first `at` fragments end a page: a cut inside a
+    /// merged paragraph must leave at least that paragraph's `min_head` fragments before it and its
+    /// `min_tail` after it (a cut between two paragraphs is always allowed).
+    pub(crate) fn split_ok(&self, at: usize) -> bool {
+        self.spans.iter().all(|p| {
+            let end = p.start.saturating_add(p.len);
+            at <= p.start
+                || at >= end
+                || (at.saturating_sub(p.start) >= p.min_head
+                    && end.saturating_sub(at) >= p.min_tail)
+        })
+    }
+
     /// Height of the smallest part of the block that may end a page: all of it when it cannot
-    /// be split, otherwise its first `min_head` (at least one) fragments.
+    /// be split, otherwise its first `min_head` (at least one) fragments, or for a merged box up to
+    /// the first cut its paragraphs allow.
     pub(crate) fn first_unit(&self) -> Result<Emu> {
         let n = if self.unsplittable() {
             self.frags.len()
-        } else {
+        } else if self.spans.is_empty() {
             self.min_head.max(1)
+        } else {
+            (1..=self.frags.len())
+                .find(|at| self.split_ok(*at))
+                .unwrap_or(self.frags.len())
         };
-        sum_heights(self.frags.iter().take(n))
+        sum_heights(self.frags.iter().take(n))?.checked_add(self.vpad()?)
     }
 }
 

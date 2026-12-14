@@ -68,6 +68,7 @@ pub(crate) fn segs_of(
                 }
             }
             Inline::FieldRef(k) => field_seg(ic, *k, base, n)?,
+            Inline::Blank(w) => Seg::blank(*w, base, n, StructRole::Artifact),
         };
         out.push(seg);
     }
@@ -112,9 +113,10 @@ pub(crate) fn cell_segs(
     role: StructRole,
 ) -> Vec<Seg> {
     let text = match value {
-        CellValue::Text(s) | CellValue::Number(s) => s.clone(),
+        CellValue::Text(s) | CellValue::Number(s) | CellValue::Date(s) => s.clone(),
         CellValue::Bool(b) => b.to_string(),
         CellValue::Empty => String::new(),
+        CellValue::Blank(w) => return vec![Seg::blank(*w, base, node, StructRole::Artifact)],
     };
     vec![Seg::plain(text, base, node, role)]
 }

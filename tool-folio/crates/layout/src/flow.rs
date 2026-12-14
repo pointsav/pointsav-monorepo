@@ -4,6 +4,7 @@
 //! Pagination: place fragments on pages, with header and footer chrome per page.
 
 use crate::block::{blocks_to_blks, BlockCx, MIN_IMAGE_SIDE};
+use crate::boxes::BoxSpec;
 use crate::ctx::{Blk, Ctx, Frag};
 use crate::table::{materialise, split_row};
 use crate::tree::{Area, BlockInfo, ImageItem, ItemKind, LinkTarget, NamedDest, Page, PageTree};
@@ -50,16 +51,17 @@ pub(crate) struct Flow<'a> {
 }
 
 fn sec_info(idx: usize, section: &Section) -> Result<Sec<'_>> {
-    let twice = section.page.margin.checked_mul(2)?;
+    let m = section.margins();
     Ok(Sec {
         idx,
         section,
-        content_w: section.page.width.checked_sub(twice)?,
-        content_h: section.page.height.checked_sub(twice)?,
+        content_w: m.text_width(section.page.width)?,
+        content_h: m.text_height(section.page.height)?,
     })
 }
 
-/// Stack blocks top to bottom with their spacing; no pagination.
+/// Stack blocks top to bottom with their spacing; no pagination. The rectangle of a box goes in before the
+/// lines it surrounds, which sit inside its padding.
 fn stack(blks: Vec<Blk>) -> Result<Chrome> {
     let (mut y, mut prev_after, mut first) = (Emu::ZERO, Emu::ZERO, true);
     let mut frags = Vec::new();
@@ -69,11 +71,20 @@ fn stack(blks: Vec<Blk>) -> Result<Chrome> {
         }
         first = false;
         prev_after = blk.after;
+        let inset = match &blk.boxed {
+            Some(spec) => {
+                frags.push((y, spec.frag(blk.height()?)?));
+                spec.inset
+            }
+            None => Emu::ZERO,
+        };
+        y = y.checked_add(inset)?;
         for f in blk.frags {
             let h = f.height;
             frags.push((y, f));
             y = y.checked_add(h)?;
         }
+        y = y.checked_add(inset)?;
     }
     Ok(Chrome { frags, height: y })
 }
@@ -144,8 +155,8 @@ fn emit(ctx: &Ctx<'_>, page: &mut Page, frag: &Frag, dy: Emu, mode: Emit<'_>) ->
     ctx.charge(frag.items.len())?;
     ctx.count_substitutes(frag.subst);
     let repeated = matches!(mode, Emit::Repeat);
-    let dx = page.margin;
-    let dy = page.margin.checked_add(dy)?;
+    let dx = page.margins.left;
+    let dy = page.margins.top.checked_add(dy)?;
     let (base, links_from) = (page.items.len(), page.links.len());
     for it in &frag.items {
         let mut placed = it.placed(dx, dy, page.height)?;
@@ -177,21 +188,25 @@ fn build_cur(ctx: &Ctx<'_>, sec: Sec<'_>, label: u32, first: bool) -> Result<Cur
         width: s.page.width,
         height: s.page.height,
         margin: s.page.margin,
+        margins: s.margins(),
         section: sec.idx,
         label,
         items: Vec::new(),
         links: Vec::new(),
     };
-    let none = Chrome {
-        frags: Vec::new(),
-        height: Emu::ZERO,
+    let own = first && s.different_first_page;
+    let head = chrome(
+        ctx,
+        sec,
+        Area::Header,
+        if own { &s.first_header } else { &s.header },
+        label,
+    )?;
+    let foot_blocks = match (&s.first_footer, own) {
+        (Some(f), true) => f,
+        _ => &s.footer,
     };
-    let head = if first && s.different_first_page {
-        none
-    } else {
-        chrome(ctx, sec, Area::Header, &s.header, label)?
-    };
-    let foot = chrome(ctx, sec, Area::Footer, &s.footer, label)?;
+    let foot = chrome(ctx, sec, Area::Footer, foot_blocks, label)?;
     for (y, f) in &head.frags {
         emit(ctx, &mut page, f, *y, Emit::Chrome)?;
     }
@@ -344,7 +359,7 @@ impl<'a> Flow<'a> {
 
     /// How many frags from `i` fit in the space left after `gap`.
     fn fit_count(&self, blk: &Blk, i: usize, gap: Emu) -> Result<usize> {
-        let mut used = self.cur.y.checked_add(gap)?;
+        let mut used = self.cur.y.checked_add(gap)?.checked_add(blk.vpad()?)?;
         let mut n = 0_usize;
         for f in blk.frags.iter().skip(i) {
             used = used.checked_add(f.height)?;
@@ -368,6 +383,10 @@ impl<'a> Flow<'a> {
             if i == 0 && k < blk.min_head {
                 k = 0;
             }
+            // A merged box: each of its paragraphs keeps its own widow and orphan rule.
+            while k > 0 && !blk.split_ok(i.saturating_add(k)) {
+                k = k.saturating_sub(1);
+            }
         }
         if k == 0 && self.cur.fresh {
             k = fit;
@@ -390,8 +409,9 @@ impl<'a> Flow<'a> {
                 self.next_page(None)?;
             }
             self.pending_break = false;
-            if let Some(info) = blks.get_mut(i).and_then(|b| b.block.take()) {
-                self.blocks.push(info);
+            if let Some(b) = blks.get_mut(i) {
+                self.blocks.extend(b.block.take());
+                self.blocks.append(&mut b.also);
             }
             if keep_next {
                 self.keep_checks(blks, i, &mut chain)?;
@@ -530,14 +550,55 @@ impl<'a> Flow<'a> {
     }
 
     fn put_run(&mut self, blk: &Blk, from: usize, count: usize, gap: Emu) -> Result<()> {
+        if let Some(spec) = &blk.boxed {
+            return self.put_boxed(blk, spec, (from, count), gap);
+        }
         for (k, f) in blk.frags.iter().skip(from).take(count).enumerate() {
             self.put(f, if k == 0 { gap } else { Emu::ZERO }, false)?;
         }
         Ok(())
     }
 
+    /// Place the lines `run.0 .. run.0 + run.1` of a boxed block as one piece of its box: the rectangle
+    /// (as high as the lines and the padding above and below them), then the lines inside it. A block cut
+    /// by a page break gets one closed piece on each page.
+    fn put_boxed(
+        &mut self,
+        blk: &Blk,
+        spec: &BoxSpec,
+        run: (usize, usize),
+        gap: Emu,
+    ) -> Result<()> {
+        let lines = || blk.frags.iter().skip(run.0).take(run.1);
+        let mut height = spec.inset.checked_mul(2)?;
+        for f in lines() {
+            height = height.checked_add(f.height)?;
+        }
+        let top = self.cur.y.checked_add(gap)?;
+        let at = self.cur.body_top.checked_add(top)?;
+        emit(
+            self.ctx,
+            &mut self.cur.page,
+            &spec.frag(height)?,
+            at,
+            Emit::Chrome,
+        )?;
+        self.cur.y = top.checked_add(spec.inset)?;
+        for f in lines() {
+            self.put(f, Emu::ZERO, false)?;
+        }
+        self.cur.y = self.cur.y.checked_add(spec.inset)?;
+        Ok(())
+    }
+
     /// A fragment that does not fit even an empty page: cut a table row by line.
     fn place_oversize(&mut self, blk: &mut Blk, i: usize) -> Result<usize> {
+        if blk.boxed.is_some() {
+            // A line of a box plus the box's padding above and below is taller than the page body.
+            return Err(FolioError::Invalid(
+                "a paragraph box with its padding is taller than the page body",
+            ));
+        }
         let avail = self.cur.body_h.checked_sub(self.cur.y)?;
         if let Some(scaled) = blk.frags.get(i).and_then(|f| fit_image(f, avail)) {
             let scaled = scaled?;
@@ -591,6 +652,7 @@ impl<'a> Flow<'a> {
             substituted: self.ctx.substituted(),
             blocks: self.blocks,
             images: self.ctx.take_images(),
+            fallback_faces: self.ctx.fallback_faces(),
         })
     }
 }

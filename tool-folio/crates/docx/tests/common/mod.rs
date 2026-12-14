@@ -10,6 +10,8 @@
     clippy::arithmetic_side_effects
 )]
 
+pub(crate) mod xml;
+
 use tool_folio_codec::ZipArchive;
 use tool_folio_core::Limits;
 

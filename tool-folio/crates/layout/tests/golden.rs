@@ -267,6 +267,7 @@ fn scenarios() -> Vec<Scenario> {
                     column_specs: specs,
                     repeat_header_rows: 1,
                     rows: spec_rows,
+                    rules_from_col: None,
                 }),
             ],
         )]),

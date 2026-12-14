@@ -12,7 +12,21 @@
 //! named destinations, and block-level images (see `Image` in the IR: scaled down to the content
 //! width, never enlarged, never split, scaled to the page body when taller than it). Not
 //! supported: inline images, captions, floats, footnotes, columns, a table of contents,
-//! kerning and ligatures, justification, bidirectional text.
+//! kerning and ligatures, bidirectional text, small capitals.
+//!
+//! Formatting (F5.10): a role's italic, underline and family choose the face (four faces per
+//! family in [`Fonts`]); a paragraph is aligned left, right, centred or justified (every line but
+//! the last, and any line ended by a forced break, ends exactly on the right margin: the slack
+//! is shared in whole EMU over the gaps between words), indented, set at a fixed leading and
+//! spaced as its role says; a `Spacer` block adds its height; a table row with a role gets its
+//! rules (a single rule above a subtotal, a single above and a double below a total, over the
+//! columns from `rules_from_col`) as `ItemKind::Line` items, and a cell its indent.
+//!
+//! Paragraph boxes (F5.12): a paragraph with a boxed role is drawn inside a stroked rectangle (an artifact item,
+//! never a fill) whose weight and colour are the theme's table rule (`Theme::para_box`); the text is inset by the
+//! rule and four points of clear space, the padding is part of the height pagination fits, paragraphs of a boxed
+//! role that follow one another share one box, and a box cut by a page break is one closed rectangle per page.
+//! Margins can differ per side (`Section::margins`): the text area is the page less each side's margin.
 //!
 //! Fields are resolved in passes: the first pass assumes one page, counts the pages, and a
 //! further pass runs with that count until it matches (at most eight passes). A document that
@@ -58,8 +72,10 @@
 #![forbid(unsafe_code)]
 
 mod block;
+mod boxes;
 mod ctx;
 mod dump;
+mod features;
 mod flow;
 mod fonts;
 mod headings;
@@ -72,13 +88,16 @@ mod tree;
 
 pub use ctx::Options;
 pub use dump::dump;
-pub use fonts::{Face, Fonts};
+pub use features::{check_target_themed, theme_features};
+pub use fonts::{Face, FaceSet, Fonts};
 pub use headings::{headings, HeadingRef};
-pub use theme::{RoleStyle, Theme};
+pub use theme::{
+    ChromeRules, ParaBoxStyle, ParaStyle, RoleStyle, TableRules, Theme, BOX_PADDING_POINTS,
+};
 pub use tree::{
-    Area, BlockInfo, BlockKind, BoxRect, FontSlot, ImageItem, ImageSource, Item, ItemKind,
-    LinkAnnot, LinkTarget, NamedDest, NodeId, Page, PageTree, RectItem, StructRole, TableInfo,
-    TextItem,
+    Area, BlockInfo, BlockKind, BoxRect, Family, FontSlot, ImageItem, ImageSource, Item, ItemKind,
+    LineItem, LinkAnnot, LinkTarget, NamedDest, NodeId, Page, PageTree, RectItem, StructRole,
+    TableInfo, TextItem,
 };
 
 use block::{blocks_to_blks, BlockCx};

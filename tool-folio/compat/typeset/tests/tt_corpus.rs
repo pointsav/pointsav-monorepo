@@ -13,10 +13,10 @@
     clippy::too_many_lines
 )]
 
+use std::path::PathBuf;
 use tool_folio_compat_typeset::convert;
 use tool_folio_core::Limits;
 use tool_folio_ir::{dump, validate, Meta};
-use std::path::PathBuf;
 use tool_typeset::{
     Align, AxisBand, BarStyle, Block, Cell, ColWidth, Column, Doc, LabelPlacement, Mark, MarkLabel,
     MilestoneShape, PageSize, ParaStyle, Register, Row, Span, Table, TimeAxis, Timeline,

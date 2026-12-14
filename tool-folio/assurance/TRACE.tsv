@@ -79,3 +79,68 @@ FOLIO-REQ-094	crates/layout/tests/columns.rs; crates/layout/tests/golden.rs	veri
 FOLIO-REQ-095	crates/layout/tests/columns.rs	verified
 FOLIO-REQ-096	crates/docx/tests/columns.rs; crates/docx/src/table.rs unit test; crates/conform/tests/columns.rs; manual oracle: python-docx read-back [936, 4000, 2552, 1872] twips, LibreOffice agrees (REVIEW-LOG review 10)	verified
 FOLIO-REQ-097	compat/typeset/tests/columns.rs (run: cd compat/typeset && cargo test); compat/typeset/tests/tt_corpus.rs	verified
+FOLIO-REQ-098	crates/html/tests/blocks.rs (shell goldens, meta order)	verified
+FOLIO-REQ-099	crates/html/tests/safety.rs; crates/html/tests/blocks.rs (anchor ids); crates/html/src/escape.rs unit tests; cargo xtask fuzz (html kind)	verified
+FOLIO-REQ-100	crates/html/tests/image.rs; crates/html/src/base64.rs unit tests	verified
+FOLIO-REQ-101	crates/html/tests/css.rs; crates/html/src/units.rs unit tests	verified
+FOLIO-REQ-102	crates/html/tests/bounds.rs; crates/html/tests/image.rs; crates/html/src/out.rs unit test	verified
+FOLIO-REQ-103	crates/html/tests/bounds.rs	verified
+FOLIO-REQ-104	crates/html/tests/blocks.rs; manual oracle: python html.parser balance and id-link check of a rich document, xmllint --html (no structure errors; only HTML5-element warnings)	verified
+FOLIO-REQ-105	crates/html/tests/table.rs	verified
+FOLIO-REQ-106	crates/html/tests/capability.rs; crates/ir/tests/capability.rs; crates/ir/tests/columns.rs	verified
+FOLIO-REQ-107	cargo xtask fuzz (html kind; seeds in assurance/fuzz-corpus/html)	verified
+FOLIO-REQ-108	crates/fonts-tinos/tests/data.rs; manual oracle: fontTools re-read of the four faces and sha256sum of the copies	verified
+FOLIO-REQ-109	crates/pdf/tests/render.rs (tinos_pages_embed_one_subset_per_used_face_with_exact_widths_and_text, the_standard_fonts_remain_the_default_and_embed_nothing); crates/pdf/tests/pdfa.rs unchanged; manual oracle: pdffonts and pdftotext on the rendered file	verified
+FOLIO-REQ-110	crates/layout/tests/tinos.rs; oracle: fontTools hmtx sums	verified
+FOLIO-REQ-111	crates/fonts-tinos/tests/data.rs (constants); crates/docx/tests/format.rs (Times New Roman in defaults and role styles); crates/layout/tests/format_text.rs (serif faces)	verified
+FOLIO-REQ-112	crates/conform/tests/baseline.rs; crates/pdf/tests/pdfa.rs; crates/layout/tests/golden.rs (unchanged)	verified
+FOLIO-REQ-113	crates/ir/tests/format.rs	verified
+FOLIO-REQ-114	crates/layout/tests/review12.rs; crates/ir/tests/format.rs; crates/layout/tests/format_theme.rs; crates/conform/tests/sheets.rs	verified
+FOLIO-REQ-115	crates/layout/tests/review12.rs; crates/layout/tests/format_text.rs; crates/layout/tests/format_theme.rs	verified
+FOLIO-REQ-116	crates/layout/tests/format_text.rs; crates/font/tests/std14_oblique.rs; crates/pdf/tests/format.rs; manual oracle pdffonts	verified
+FOLIO-REQ-117	crates/layout/tests/format_text.rs	verified
+FOLIO-REQ-118	crates/layout/tests/review12.rs; crates/layout/tests/format_rows.rs	verified
+FOLIO-REQ-119	crates/pdf/tests/format.rs; crates/conform/tests/formatting.rs; manual oracle pdftotext, pdftoppm, pdffonts	verified
+FOLIO-REQ-120	crates/docx/tests/format.rs; crates/conform/tests/baseline.rs; manual oracle python-docx, LibreOffice	verified
+FOLIO-REQ-121	crates/layout/tests/review12.rs; crates/docx/tests/format.rs; crates/conform/tests/formatting.rs; manual oracle python-docx, LibreOffice	verified
+FOLIO-REQ-122	crates/html/tests/review12.rs; crates/html/tests/format.rs; crates/conform/tests/formatting.rs; crates/conform/tests/baseline.rs	verified
+FOLIO-REQ-123	xtask/src/fuzz_html_check.rs; xtask/src/fuzz_html.rs; cargo xtask fuzz	verified
+FOLIO-REQ-124	crates/conform/tests/formatting.rs; crates/html/tests/review12.rs	verified
+FOLIO-REQ-125	compat/typeset/tests/convert.rs; compat/typeset/tests/columns.rs; compat/typeset/tests/tt_corpus.rs	verified
+FOLIO-REQ-126	crates/layout/tests/chrome.rs	verified
+FOLIO-REQ-127	crates/layout/tests/chrome.rs; crates/ir/tests/chrome.rs	verified
+FOLIO-REQ-128	crates/layout/tests/chrome.rs	verified
+FOLIO-REQ-129	crates/docx/tests/form.rs	verified
+FOLIO-REQ-130	crates/docx/tests/form.rs	verified
+FOLIO-REQ-131	crates/html/tests/form.rs	verified
+FOLIO-REQ-132	crates/ir/tests/chrome.rs	verified
+FOLIO-REQ-133	crates/conform/tests/baseline.rs; crates/docx/tests/form.rs	verified
+FOLIO-REQ-134	crates/conform/tests/chrome.rs; crates/conform/tests/oracle.rs	verified
+FOLIO-REQ-135	crates/layout/tests/boxes.rs; crates/layout/tests/boxes_pagination.rs	verified
+FOLIO-REQ-136	crates/layout/tests/boxes.rs; crates/layout/tests/boxes_pagination.rs	verified
+FOLIO-REQ-137	crates/pdf/tests/boxes.rs	verified
+FOLIO-REQ-138	crates/html/tests/boxes.rs	verified
+FOLIO-REQ-139	crates/ir/tests/margins.rs; crates/conform/tests/boxes.rs	verified
+FOLIO-REQ-140	crates/ir/tests/margins.rs	verified
+FOLIO-REQ-141	crates/layout/tests/margins.rs; crates/pdf/tests/boxes.rs	verified
+FOLIO-REQ-142	crates/docx/tests/margins.rs	verified
+FOLIO-REQ-143	crates/html/tests/boxes.rs	verified
+FOLIO-REQ-144	crates/conform/tests/boxes.rs	verified
+FOLIO-REQ-145	crates/conform/tests/boxes.rs	verified
+FOLIO-REQ-146	crates/conform/tests/boxes.rs; crates/conform/tests/baseline.rs	verified
+FOLIO-REQ-147	crates/conform/tests/boxes.rs	verified
+FOLIO-REQ-148	compat/typeset/tests/convert.rs	verified
+FOLIO-REQ-149	crates/ir/tests/print.rs; crates/xlsx/tests/print_date.rs	verified
+FOLIO-REQ-150	crates/ir/tests/print.rs; crates/xlsx/tests/print_date.rs (openpyxl read-back run once on FOLIO_ORACLE_DIR output)	verified
+FOLIO-REQ-151	crates/ir/tests/print.rs; crates/xlsx/tests/print_date.rs	verified
+FOLIO-REQ-152	crates/conform/tests/dates.rs	verified
+FOLIO-REQ-153	crates/xlsx/tests/print_date.rs; crates/conform/tests/baseline.rs	verified
+FOLIO-REQ-154	crates/csv/tests/csv.rs	verified
+FOLIO-REQ-155	crates/calc/tests/ops.rs; crates/calc/tests/decimal.rs	verified
+FOLIO-REQ-156	crates/calc/tests/funcs.rs; crates/calc/tests/ops.rs	verified
+FOLIO-REQ-157	crates/calc/tests/funcs.rs	verified
+FOLIO-REQ-158	crates/calc/tests/funcs.rs	verified
+FOLIO-REQ-159	crates/calc/tests/decimal.rs	verified
+FOLIO-REQ-160	crates/calc/tests/verify.rs	verified
+FOLIO-REQ-161	crates/calc/tests/bounds.rs; cargo xtask fuzz (formula kind, corpus assurance/fuzz-corpus/formula)	verified
+FOLIO-REQ-162	crates/conform/tests/formulas.rs; crates/conform/tests/baseline.rs (existing pins unchanged)	verified

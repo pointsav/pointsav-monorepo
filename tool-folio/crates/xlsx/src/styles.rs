@@ -107,6 +107,25 @@ impl Registry {
 }
 
 impl Registry {
+    /// The `s` index for a date cell: the role's style, with the number format
+    /// [`DATE_FORMAT`] when the style has none.
+    pub(crate) fn index_date(&mut self, map: &StyleMap, role: &str) -> usize {
+        let mut style = map.get(role).cloned().unwrap_or_default();
+        if style.num_fmt.is_none() {
+            style.num_fmt = Some(DATE_FORMAT.to_string());
+        }
+        if let Some(i) = self.styles.iter().position(|s| *s == style) {
+            return i;
+        }
+        self.styles.push(style);
+        self.styles.len().saturating_sub(1)
+    }
+}
+
+/// The number format of a date cell whose role gives none.
+pub(crate) const DATE_FORMAT: &str = "yyyy\\-mm\\-dd";
+
+impl Registry {
     /// The `dxfId` for a conditional-format role.
     ///
     /// # Errors

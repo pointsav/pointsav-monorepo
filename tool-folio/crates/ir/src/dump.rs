@@ -6,7 +6,7 @@
 
 use crate::model::{
     Align, Block, Body, Cell, CellValue, ColWidth, Document, FieldKind, Inline, Pagination, Row,
-    Section, Sheet, Table,
+    RowRole, Section, Sheet, Table,
 };
 use core::fmt::Write;
 use tool_folio_core::Emu;
@@ -51,13 +51,35 @@ fn section(o: &mut String, s: &Section) {
             p.margin.raw()
         ),
     );
+    if let Some(m) = &s.margins {
+        line(
+            o,
+            2,
+            format_args!(
+                "margins top={} right={} bottom={} left={}",
+                m.top.raw(),
+                m.right.raw(),
+                m.bottom.raw(),
+                m.left.raw()
+            ),
+        );
+    }
     if s.different_first_page {
         line(o, 2, format_args!("different_first_page"));
     }
     if s.restart_page_numbers {
         line(o, 2, format_args!("restart_page_numbers"));
     }
-    for (label, v) in [("header", &s.header), ("footer", &s.footer)] {
+    let first_footer = s.first_footer.clone().unwrap_or_default();
+    if s.first_footer.is_some() && first_footer.is_empty() {
+        line(o, 2, format_args!("first_footer (none)"));
+    }
+    for (label, v) in [
+        ("header", &s.header),
+        ("footer", &s.footer),
+        ("first_header", &s.first_header),
+        ("first_footer", &first_footer),
+    ] {
         if !v.is_empty() {
             line(o, 2, format_args!("{label}"));
             for b in v {
@@ -76,8 +98,10 @@ fn block(o: &mut String, b: &Block) {
             o,
             2,
             format_args!(
-                "para role={:?}{} [{}]",
+                "para role={:?}{}{} [{}]",
                 p.role,
+                p.align
+                    .map_or(String::new(), |a| format!(" align={}", align(a))),
                 pag(p.pagination),
                 inlines(&p.inlines)
             ),
@@ -103,22 +127,43 @@ fn block(o: &mut String, b: &Block) {
             }
         }
         Block::Table(t) => table(o, t),
-        Block::Image(i) => line(
-            o,
-            2,
-            format_args!(
-                "image format={:?} bytes={} width={:?} height={:?} decorative={} alt={:?}",
-                i.format,
-                i.data.len(),
-                i.width.map(Emu::raw),
-                i.height.map(Emu::raw),
-                i.decorative,
-                i.alt_text
-            ),
-        ),
+        Block::Image(i) => image(o, i),
         Block::Field(k) => line(o, 2, format_args!("field {}", field(*k))),
         Block::Break(k) => line(o, 2, format_args!("break {k:?}")),
+        Block::Spacer(h) => line(o, 2, format_args!("spacer {}", h.raw())),
+        Block::Rule(w) => line(o, 2, format_args!("rule {w:?}")),
+        Block::Slots(s) => slots(o, s),
     }
+}
+
+fn image(o: &mut String, i: &crate::model::Image) {
+    line(
+        o,
+        2,
+        format_args!(
+            "image format={:?} bytes={} width={:?} height={:?} decorative={} alt={:?}",
+            i.format,
+            i.data.len(),
+            i.width.map(Emu::raw),
+            i.height.map(Emu::raw),
+            i.decorative,
+            i.alt_text
+        ),
+    );
+}
+
+fn slots(o: &mut String, s: &crate::model::Slots) {
+    line(
+        o,
+        2,
+        format_args!(
+            "slots role={:?} left=[{}] centre=[{}] right=[{}]",
+            s.role,
+            inlines(&s.left),
+            inlines(&s.centre),
+            inlines(&s.right)
+        ),
+    );
 }
 
 fn table(o: &mut String, t: &Table) {
@@ -126,8 +171,11 @@ fn table(o: &mut String, t: &Table) {
         o,
         2,
         format_args!(
-            "table columns={} repeat_header_rows={}",
-            t.columns, t.repeat_header_rows
+            "table columns={} repeat_header_rows={}{}",
+            t.columns,
+            t.repeat_header_rows,
+            t.rules_from_col
+                .map_or(String::new(), |k| format!(" rules_from_col={k}"))
         ),
     );
     for (i, c) in t.column_specs.iter().enumerate() {
@@ -151,6 +199,9 @@ fn sheet(o: &mut String, s: &Sheet) {
             s.name, s.columns, s.freeze_rows, s.freeze_cols, s.col_widths, s.landscape_fit_width
         ),
     );
+    if !s.print.is_default() {
+        line(o, 2, format_args!("print {:?}", s.print));
+    }
     for n in &s.names {
         line(
             o,
@@ -188,10 +239,17 @@ fn sheet(o: &mut String, s: &Sheet) {
 
 fn row(o: &mut String, depth: usize, r: &Row) {
     let cells: Vec<String> = r.cells.iter().map(cell).collect();
+    let role = match r.role {
+        RowRole::Body => "",
+        RowRole::Opening => " role=opening",
+        RowRole::Subtotal => " role=subtotal",
+        RowRole::Total => " role=total",
+        RowRole::Banner => " role=banner",
+    };
     line(
         o,
         depth,
-        format_args!("row split={} | {}", r.can_split, cells.join(" | ")),
+        format_args!("row split={}{role} | {}", r.can_split, cells.join(" | ")),
     );
 }
 
@@ -200,12 +258,19 @@ fn cell(c: &Cell) -> String {
         CellValue::Text(t) => format!("text {t:?}"),
         CellValue::Number(n) => format!("num {n}"),
         CellValue::Bool(b) => format!("bool {b}"),
+        CellValue::Date(d) => format!("date {d}"),
         CellValue::Empty => "empty".to_string(),
+        CellValue::Blank(w) => format!("blank {}", w.raw()),
     };
     let a = c
         .align
         .map_or(String::new(), |a| format!(" align={}", align(a)));
-    format!("{v} span={} role={:?}{a}", c.span, c.role)
+    let ind = if c.indent > 0 {
+        format!(" indent={}", c.indent)
+    } else {
+        String::new()
+    };
+    format!("{v} span={} role={:?}{a}{ind}", c.span, c.role)
 }
 
 fn align(a: Align) -> &'static str {
@@ -213,6 +278,7 @@ fn align(a: Align) -> &'static str {
         Align::Left => "left",
         Align::Right => "right",
         Align::Center => "center",
+        Align::Justify => "justify",
     }
 }
 
@@ -248,6 +314,7 @@ fn inlines(v: &[Inline]) -> String {
             Inline::Anchor(a) => format!("anchor{a:?}"),
             Inline::Highlight(t) => format!("hl{t:?}"),
             Inline::FieldRef(k) => format!("field:{}", field(*k)),
+            Inline::Blank(w) => format!("blank{}", w.raw()),
         })
         .collect();
     parts.join(" ")

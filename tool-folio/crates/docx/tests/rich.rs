@@ -25,6 +25,7 @@ fn cell(v: CellValue, span: u32, role: &str) -> Cell {
         span,
         role: role.into(),
         align: None,
+        indent: 0,
     }
 }
 fn para(role: &str, inlines: Vec<Inline>, pagination: Pagination) -> Block {
@@ -32,6 +33,7 @@ fn para(role: &str, inlines: Vec<Inline>, pagination: Pagination) -> Block {
         role: role.into(),
         inlines,
         pagination,
+        align: None,
     })
 }
 
@@ -50,6 +52,7 @@ fn rich() -> Document {
             Row {
                 cells: vec![head("Item"), head("2026"), head("2025")],
                 can_split: false,
+                role: tool_folio_ir::RowRole::Body,
             },
             Row {
                 cells: vec![
@@ -58,6 +61,7 @@ fn rich() -> Document {
                     cell(CellValue::Number("-90.50".into()), 1, ""),
                 ],
                 can_split: true,
+                role: tool_folio_ir::RowRole::Body,
             },
             Row {
                 cells: vec![cell(
@@ -66,8 +70,10 @@ fn rich() -> Document {
                     "banner",
                 )],
                 can_split: true,
+                role: tool_folio_ir::RowRole::Body,
             },
         ],
+        rules_from_col: None,
     };
     let keep = Pagination {
         keep_with_next: true,

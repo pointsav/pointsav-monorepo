@@ -10,6 +10,8 @@
 mod body;
 mod ctx;
 mod document;
+mod format;
+mod image;
 mod list;
 mod package;
 mod table;
@@ -18,6 +20,7 @@ mod xml;
 use tool_folio_codec::{Level, ZipWriter};
 use tool_folio_core::{Limits, Result};
 use tool_folio_ir::{check_target, features, validate, Document, Feature, Target};
+use tool_folio_layout::{check_target_themed, Theme};
 
 /// Render a flow document as a `.docx` package with every part stored (no compression).
 ///
@@ -35,22 +38,55 @@ pub fn render_docx(doc: &Document, limits: &Limits) -> Result<Vec<u8>> {
 /// # Errors
 /// As [`render_docx`].
 pub fn render_docx_with(doc: &Document, limits: &Limits, level: Level) -> Result<Vec<u8>> {
+    write_docx(doc, None, limits, level)
+}
+
+/// Render a flow document with the formatting of `theme` in `styles.xml`: role styles carry the
+/// fonts (a serif role names Times New Roman), sizes, bold, italic, colour, underline and, for a
+/// paragraph role, alignment, indent, spacing, an exact line height for a fixed leading and the
+/// keep rules; the document defaults take the theme's body size and family; heading styles take
+/// its heading sizes and spacing; cells of a row with a row style carry it as run properties. Row
+/// roles, cell indents and spacers are written as in [`render_docx_with`], with the theme's rule
+/// weights and colour and its indent step. Parts are deflated at `level`.
+///
+/// # Errors
+/// As [`render_docx`], and `Invalid` for a theme that fails [`Theme::check`].
+pub fn render_docx_themed(
+    doc: &Document,
+    theme: &Theme,
+    limits: &Limits,
+    level: Level,
+) -> Result<Vec<u8>> {
+    theme.check()?;
+    write_docx(doc, Some(theme), limits, level)
+}
+
+fn write_docx(
+    doc: &Document,
+    theme: Option<&Theme>,
+    limits: &Limits,
+    level: Level,
+) -> Result<Vec<u8>> {
     validate(doc, limits)?;
-    check_target(doc, Target::Docx)?;
-    let (document_xml, cx) = document::document_xml(doc)?;
-    let settings = features(doc)
-        .iter()
-        .any(|f| matches!(f, Feature::Toc | Feature::PageFields));
+    match theme {
+        Some(t) => check_target_themed(doc, t, Target::Docx)?,
+        None => check_target(doc, Target::Docx)?,
+    };
+    let (document_xml, cx) = document::document_xml(doc, theme, limits)?;
+    // `updateFields` makes Word ask "update the fields in this document?" on every open, so it is written only for
+    // what a cached result cannot know: a table of contents or a total-page count. A PAGE field in a header or footer
+    // is filled by Word as it lays the page out and needs no refresh.
+    let settings = features(doc).contains(&Feature::Toc) || uses_page_count(doc);
     let mut zip = ZipWriter::with_compression(*limits, level);
     zip.add(
         "[Content_Types].xml",
-        package::content_types(&cx.parts, !cx.nums.is_empty(), settings).as_bytes(),
+        package::content_types(&cx.parts, &cx.media, !cx.nums.is_empty(), settings).as_bytes(),
     )?;
     zip.add("_rels/.rels", package::root_rels().as_bytes())?;
     zip.add("word/document.xml", document_xml.as_bytes())?;
     zip.add(
         "word/_rels/document.xml.rels",
-        package::document_rels(&cx.links, &cx.parts, !cx.nums.is_empty(), settings)?.as_bytes(),
+        package::document_rels(&cx, !cx.nums.is_empty(), settings)?.as_bytes(),
     )?;
     zip.add("word/styles.xml", package::styles(&cx)?.as_bytes())?;
     if settings {
@@ -65,9 +101,42 @@ pub fn render_docx_with(doc: &Document, limits: &Limits, level: Level) -> Result
     for p in &cx.parts {
         zip.add(&p.name, p.xml.as_bytes())?;
     }
+    for m in &cx.media {
+        zip.add(&m.name, &m.data)?;
+    }
     zip.add(
         "docProps/core.xml",
         package::core_props(&doc.meta)?.as_bytes(),
     )?;
     zip.finish()
+}
+
+/// True when the document has a total-page (`NUMPAGES`) field anywhere: in a block, in a paragraph, in a header or in a footer.
+fn uses_page_count(doc: &Document) -> bool {
+    use tool_folio_ir::{Block, Body, FieldKind, Inline};
+    fn in_blocks(blocks: &[Block]) -> bool {
+        blocks.iter().any(|b| match b {
+            Block::Field(k) => *k == FieldKind::NumPages,
+            Block::Para(p) => p.inlines.iter().any(is_count),
+            Block::Heading(h) => h.inlines.iter().any(is_count),
+            Block::List(l) => l.items.iter().any(|i| i.iter().any(is_count)),
+            Block::Slots(sl) => [&sl.left, &sl.centre, &sl.right]
+                .iter()
+                .any(|slot| slot.iter().any(is_count)),
+            _ => false,
+        })
+    }
+    fn is_count(i: &Inline) -> bool {
+        matches!(i, Inline::FieldRef(FieldKind::NumPages))
+    }
+    match &doc.body {
+        Body::Flow(sections) => sections.iter().any(|s| {
+            in_blocks(&s.blocks)
+                || in_blocks(&s.header)
+                || in_blocks(&s.footer)
+                || in_blocks(&s.first_header)
+                || s.first_footer.as_deref().is_some_and(in_blocks)
+        }),
+        Body::Workbook(_) => false,
+    }
 }

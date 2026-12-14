@@ -1,0 +1,1 @@
+SUM(A1:A2)+IF(C1>0,"a""b","c")&UPPER(B1)

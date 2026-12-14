@@ -350,6 +350,7 @@ fn para(s: &str) -> Block {
         role: String::new(),
         inlines: vec![tool_folio_ir::Inline::Text(s.into())],
         pagination: Pagination::default(),
+        align: None,
     })
 }
 

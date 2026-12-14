@@ -3,9 +3,10 @@
 
 //! Font faces used for measuring: a standard-14 face or a parsed TrueType font.
 
-use crate::tree::FontSlot;
-use tool_folio_core::{Emu, FolioError, Result};
-use tool_folio_font::{Font, MissingGlyph, Std14};
+use crate::tree::{Family, FontSlot};
+use tool_folio_core::{Emu, FolioError, Limits, Result};
+use tool_folio_font::{check_embedding, Font, MissingGlyph, Std14};
+use tool_folio_fonts_tinos as tinos;
 
 /// Helvetica and Helvetica-Bold ascender and descender in 1/1000 em (Adobe AFM).
 const STD_ASCENT: i64 = 718;
@@ -20,11 +21,90 @@ pub enum Face<'a> {
     TrueType(Font<'a>),
 }
 
-/// The regular and bold faces of a document.
+/// The faces of one family: regular and bold, and optionally italic and bold italic.
 #[derive(Clone, Debug)]
-pub struct Fonts<'a> {
+pub struct FaceSet<'a> {
     regular: Face<'a>,
     bold: Face<'a>,
+    italic: Option<Face<'a>>,
+    bold_italic: Option<Face<'a>>,
+}
+
+impl<'a> FaceSet<'a> {
+    /// Upright faces only: italic text falls back to regular and bold italic to bold (counted in
+    /// [`PageTree::fallback_faces`](crate::PageTree)).
+    #[must_use]
+    pub fn new(regular: Face<'a>, bold: Face<'a>) -> Self {
+        Self {
+            regular,
+            bold,
+            italic: None,
+            bold_italic: None,
+        }
+    }
+
+    /// Add the italic and bold italic faces.
+    #[must_use]
+    pub fn with_italics(mut self, italic: Face<'a>, bold_italic: Face<'a>) -> Self {
+        self.italic = Some(italic);
+        self.bold_italic = Some(bold_italic);
+        self
+    }
+
+    /// Helvetica, Helvetica-Bold, Helvetica-Oblique and Helvetica-BoldOblique.
+    #[must_use]
+    pub fn std14() -> Self {
+        Self::new(
+            Face::Std14(Std14::Helvetica),
+            Face::Std14(Std14::HelveticaBold),
+        )
+        .with_italics(
+            Face::Std14(Std14::HelveticaOblique),
+            Face::Std14(Std14::HelveticaBoldOblique),
+        )
+    }
+
+    /// The four bundled Tinos faces (Regular, Bold, Italic, Bold Italic), each checked with
+    /// `check_embedding` (subsetting included).
+    ///
+    /// # Errors
+    /// The font parser's error if a bundled face does not parse within `limits`, or
+    /// `Unsupported` if its licence flags forbid embedding.
+    pub fn tinos(limits: &Limits) -> Result<FaceSet<'static>> {
+        let load = |face| -> Result<Face<'static>> {
+            let font = Font::parse(tinos::bytes(face), limits)?;
+            check_embedding(&font, true)?;
+            Ok(Face::TrueType(font))
+        };
+        Ok(
+            FaceSet::new(load(tinos::Face::Regular)?, load(tinos::Face::Bold)?)
+                .with_italics(load(tinos::Face::Italic)?, load(tinos::Face::BoldItalic)?),
+        )
+    }
+
+    /// The face for a weight and slant, and whether it is a fallback for the exact one.
+    fn pick(&self, bold: bool, italic: bool) -> (&Face<'a>, bool) {
+        match (bold, italic) {
+            (false, false) => (&self.regular, false),
+            (true, false) => (&self.bold, false),
+            (false, true) => self
+                .italic
+                .as_ref()
+                .map_or((&self.regular, true), |f| (f, false)),
+            (true, true) => self
+                .bold_italic
+                .as_ref()
+                .map_or((&self.bold, true), |f| (f, false)),
+        }
+    }
+}
+
+/// The faces of a document: a sans set, and optionally a serif set. Text in the serif family
+/// uses the sans set when there is no serif set.
+#[derive(Clone, Debug)]
+pub struct Fonts<'a> {
+    sans: FaceSet<'a>,
+    serif: Option<FaceSet<'a>>,
 }
 
 /// Width of one character: advance and units per em, and whether it is a substitute.
@@ -35,28 +115,79 @@ pub(crate) struct Advance {
 }
 
 impl<'a> Fonts<'a> {
-    /// Helvetica and Helvetica-Bold.
+    /// Helvetica with its bold, oblique and bold oblique faces (nothing embedded).
     #[must_use]
     pub fn std14() -> Self {
         Self {
-            regular: Face::Std14(Std14::Helvetica),
-            bold: Face::Std14(Std14::HelveticaBold),
+            sans: FaceSet::std14(),
+            serif: None,
         }
     }
 
-    /// Any two faces.
+    /// The bundled serif: the four Tinos faces for both families, the metric-compatible stand-in
+    /// for Times New Roman. A PDF embeds these faces; a DOCX document names
+    /// [`tinos::SUBSTITUTE_FOR`] instead (see `tool-folio-fonts-tinos`). The embedding permission
+    /// of every face is checked (`fsType`, subsetting included).
+    ///
+    /// # Errors
+    /// The font parser's error if a bundled face does not parse within `limits`, or
+    /// `Unsupported` if its licence flags forbid embedding.
+    pub fn tinos(limits: &Limits) -> Result<Fonts<'static>> {
+        Ok(Fonts {
+            sans: FaceSet::tinos(limits)?,
+            serif: None,
+        })
+    }
+
+    /// Helvetica for the sans family and the bundled Tinos for the serif family: what a document
+    /// whose roles choose both families needs. Faces that no text uses are not written to a PDF.
+    ///
+    /// # Errors
+    /// As [`Fonts::tinos`].
+    pub fn std14_with_tinos(limits: &Limits) -> Result<Fonts<'static>> {
+        Ok(Fonts {
+            sans: FaceSet::std14(),
+            serif: Some(FaceSet::tinos(limits)?),
+        })
+    }
+
+    /// Any two faces; no italic (see [`FaceSet::new`]).
     #[must_use]
     pub fn new(regular: Face<'a>, bold: Face<'a>) -> Self {
-        Self { regular, bold }
+        Self {
+            sans: FaceSet::new(regular, bold),
+            serif: None,
+        }
     }
 
-    /// The face used for `slot`.
+    /// A sans set and a serif set.
+    #[must_use]
+    pub fn from_sets(sans: FaceSet<'a>, serif: FaceSet<'a>) -> Self {
+        Self {
+            sans,
+            serif: Some(serif),
+        }
+    }
+
+    /// The face used for `slot`: the exact face when the set has it, else the fallback of
+    /// [`FaceSet::new`].
     #[must_use]
     pub fn face(&self, slot: FontSlot) -> &Face<'a> {
-        match slot {
-            FontSlot::Regular => &self.regular,
-            FontSlot::Bold => &self.bold,
-        }
+        self.pick(slot).0
+    }
+
+    /// True when `slot` has no face of its own and [`Fonts::face`] returns a fallback.
+    #[must_use]
+    pub fn is_fallback(&self, slot: FontSlot) -> bool {
+        self.pick(slot).1
+    }
+
+    fn pick(&self, slot: FontSlot) -> (&Face<'a>, bool) {
+        let set = match slot.family {
+            Family::Sans => &self.sans,
+            Family::Serif => self.serif.as_ref().unwrap_or(&self.sans),
+        };
+        set.pick(slot.bold, slot.italic)
     }
 
     /// Width of `c` in `slot` at `size`, rounded to whole EMU.

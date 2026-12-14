@@ -7,7 +7,7 @@ use crate::styles::{Registry, StyleMap};
 use crate::xml::escape_into;
 use core::fmt::Write;
 use tool_folio_core::{FolioError, Result};
-use tool_folio_ir::{CellValue, Sheet};
+use tool_folio_ir::{excel_serial, CellValue, Sheet};
 
 const MAX_COLS: u32 = 16_384;
 const MAX_ROWS: usize = 1_048_576;
@@ -44,7 +44,7 @@ fn width(w: u32) -> String {
 
 fn head(s: &Sheet, first: bool, out: &mut String) {
     out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">");
-    if s.landscape_fit_width {
+    if s.landscape_fit_width || s.print.fit.is_some() {
         out.push_str("<sheetPr><pageSetUpPr fitToPage=\"1\"/></sheetPr>");
     }
     let sel = if first { " tabSelected=\"1\"" } else { "" };
@@ -109,7 +109,11 @@ pub(crate) fn sheet_xml(
         let mut col = 0_u32;
         for c in &row.cells {
             let rf = cell_ref(r, col);
-            let style = reg.index(map, &c.role);
+            let style = if matches!(c.value, CellValue::Date(_)) {
+                reg.index_date(map, &c.role)
+            } else {
+                reg.index(map, &c.role)
+            };
             let formula = formulas.get(&(r, col));
             cell(&mut out, &rf, style, &c.value, formula.copied())?;
             if c.span > 1 {
@@ -130,10 +134,7 @@ pub(crate) fn sheet_xml(
     }
     crate::sheet_extra::conditional(&mut out, s, map, reg)?;
     crate::sheet_extra::validations(&mut out, s)?;
-    out.push_str("<pageMargins left=\"0.7\" right=\"0.7\" top=\"0.75\" bottom=\"0.75\" header=\"0.3\" footer=\"0.3\"/>");
-    if s.landscape_fit_width {
-        out.push_str("<pageSetup orientation=\"landscape\" fitToWidth=\"1\" fitToHeight=\"0\"/>");
-    }
+    crate::sheet_extra::print_tail(&mut out, s);
     out.push_str("</worksheet>");
     Ok(out)
 }
@@ -161,8 +162,13 @@ fn cell(
         None => String::new(),
     };
     match v {
-        CellValue::Empty => write!(out, "<c r=\"{rf}\"{s}/>").ok(),
+        CellValue::Empty | CellValue::Blank(_) => write!(out, "<c r=\"{rf}\"{s}/>").ok(),
         CellValue::Number(n) => write!(out, "<c r=\"{rf}\"{s}>{f}<v>{n}</v></c>").ok(),
+        CellValue::Date(d) => {
+            let serial =
+                excel_serial(d).ok_or(FolioError::Invalid("date is not a calendar date"))?;
+            write!(out, "<c r=\"{rf}\"{s}>{f}<v>{serial}</v></c>").ok()
+        }
         CellValue::Bool(b) => write!(
             out,
             "<c r=\"{rf}\"{s} t=\"b\">{f}<v>{}</v></c>",

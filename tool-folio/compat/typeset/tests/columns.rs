@@ -380,17 +380,14 @@ fn a_single_column_over_a_hundred_per_cent_is_scaled_like_several() {
 
 // REQ: FOLIO-REQ-097
 #[test]
-fn rules_from_col_and_continuation_label_are_reported_not_carried() {
+fn rules_from_col_is_carried_and_continuation_label_is_reported_not_carried() {
     let mut t = statement();
     let quiet = convert(&doc(t.clone()), meta()).unwrap();
     assert!(!quiet.notes.iter().any(|n| n.contains("rules_from_col")));
     t.rules_from_col = Some(2);
     t.continuation_label = Some("Statement".into());
     let c = convert(&doc(t), meta()).unwrap();
-    assert!(c
-        .notes
-        .iter()
-        .any(|n| n.starts_with("rules_from_col not carried")));
+    assert!(!c.notes.iter().any(|n| n.contains("rules_from_col")));
     assert!(c
         .notes
         .iter()

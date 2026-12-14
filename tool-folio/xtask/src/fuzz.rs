@@ -141,6 +141,38 @@ fn round_trip(data: &[u8], limits: &Limits) {
     }
 }
 
+/// Parse `data` as a font and exercise what a parsed font offers.
+fn exercise_ttf(data: &[u8], limits: &Limits) {
+    if let Ok(f) = Font::parse(data, limits) {
+        for c in [
+            ' ',
+            'A',
+            'z',
+            '\u{E9}',
+            '\u{20AC}',
+            '\u{FFFF}',
+            '\u{10FFFF}',
+        ] {
+            let _ = f.glyph_for(c);
+        }
+        for g in 0..f.num_glyphs().min(64) {
+            let _ = (f.advance(g), f.glyph_data(g));
+        }
+        let _ = (
+            f.fs_type(),
+            f.italic_angle_fixed(),
+            f.is_fixed_pitch(),
+            f.postscript_name(),
+        );
+        let _ = tool_folio_font::check_embedding(&f, true);
+        let _ = tool_folio_font::map_text(&f, "A B\u{E9}", tool_folio_font::MissingGlyph::Notdef);
+        let gids: Vec<u16> = (0..f.num_glyphs().min(8)).collect();
+        if let Ok(out) = tool_folio_font::subset(&f, &gids, limits) {
+            let _ = Font::parse(&out, limits);
+        }
+    }
+}
+
 /// Run every parser that applies to `kind` on `data`.
 fn exercise(kind: &str, data: &[u8]) {
     let limits = tight();
@@ -159,45 +191,14 @@ fn exercise(kind: &str, data: &[u8]) {
             let _ = zlib_decompress(data, 1 << 20);
         }
         "deflate" => round_trip(data, &limits),
+        "html" => crate::fuzz_html::exercise(data),
+        "formula" => crate::fuzz_formula::exercise(data),
         "png" => {
             if let Ok(img) = decode_png(data, &limits) {
                 let _ = img.to_rgba8(&limits);
             }
         }
-        "ttf" => {
-            if let Ok(f) = Font::parse(data, &limits) {
-                for c in [
-                    ' ',
-                    'A',
-                    'z',
-                    '\u{E9}',
-                    '\u{20AC}',
-                    '\u{FFFF}',
-                    '\u{10FFFF}',
-                ] {
-                    let _ = f.glyph_for(c);
-                }
-                for g in 0..f.num_glyphs().min(64) {
-                    let _ = (f.advance(g), f.glyph_data(g));
-                }
-                let _ = (
-                    f.fs_type(),
-                    f.italic_angle_fixed(),
-                    f.is_fixed_pitch(),
-                    f.postscript_name(),
-                );
-                let _ = tool_folio_font::check_embedding(&f, true);
-                let _ = tool_folio_font::map_text(
-                    &f,
-                    "A B\u{E9}",
-                    tool_folio_font::MissingGlyph::Notdef,
-                );
-                let gids: Vec<u16> = (0..f.num_glyphs().min(8)).collect();
-                if let Ok(out) = tool_folio_font::subset(&f, &gids, &limits) {
-                    let _ = Font::parse(&out, &limits);
-                }
-            }
-        }
+        "ttf" => exercise_ttf(data, &limits),
         _ => {
             let _ = parse_jpeg_header(data, &limits);
         }

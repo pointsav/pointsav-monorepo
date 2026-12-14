@@ -25,6 +25,7 @@ fn cell(v: CellValue, span: u32, align: Option<Align>) -> Cell {
         span,
         role: String::new(),
         align,
+        indent: 0,
     }
 }
 
@@ -85,7 +86,9 @@ fn percent_fixed_and_auto_columns_become_grid_widths_that_add_up() {
         rows: vec![Row {
             cells: vec![text("a"), text("b"), text("c"), text("d")],
             can_split: true,
+            role: tool_folio_ir::RowRole::Body,
         }],
+        rules_from_col: None,
     };
     let x = xml(&doc(t));
     assert!(well_formed(&x), "{x}");
@@ -115,12 +118,15 @@ fn a_table_narrower_than_the_page_says_so_and_a_span_sums_its_columns() {
             Row {
                 cells: vec![cell(CellValue::Text("both".into()), 2, None)],
                 can_split: true,
+                role: tool_folio_ir::RowRole::Body,
             },
             Row {
                 cells: vec![text("a"), text("b")],
                 can_split: true,
+                role: tool_folio_ir::RowRole::Body,
             },
         ],
+        rules_from_col: None,
     };
     let x = xml(&doc(t));
     assert_eq!(grid(&x), [2340, 4680]);
@@ -147,6 +153,7 @@ fn alignment_is_written_per_cell_from_the_cell_then_the_column_then_the_content(
                     text("mid"),
                 ],
                 can_split: true,
+                role: tool_folio_ir::RowRole::Body,
             },
             Row {
                 cells: vec![
@@ -155,8 +162,10 @@ fn alignment_is_written_per_cell_from_the_cell_then_the_column_then_the_content(
                     cell(CellValue::Text("left".into()), 1, Some(Align::Left)),
                 ],
                 can_split: true,
+                role: tool_folio_ir::RowRole::Body,
             },
         ],
+        rules_from_col: None,
     };
     let x = xml(&doc(t));
     let jc = |text: &str, val: Option<&str>| {
@@ -192,7 +201,9 @@ fn tables_without_specs_are_written_exactly_as_before() {
                 text("c"),
             ],
             can_split: true,
+            role: tool_folio_ir::RowRole::Body,
         }],
+        rules_from_col: None,
     };
     let x = xml(&doc(t));
     assert_eq!(grid(&x), [3120, 3120, 3120]);
@@ -217,7 +228,9 @@ fn unresolvable_widths_are_an_error_not_a_guess() {
         rows: vec![Row {
             cells: vec![text("a"), text("b")],
             can_split: true,
+            role: tool_folio_ir::RowRole::Body,
         }],
+        rules_from_col: None,
     };
     assert!(render_docx(&doc(t), &Limits::default()).is_err());
 }
@@ -245,7 +258,9 @@ fn a_column_under_3_pt_is_refused_before_a_zero_width_grid_column_can_be_written
             rows: vec![Row {
                 cells: (0..n).map(|_| text("x")).collect(),
                 can_split: true,
+                role: tool_folio_ir::RowRole::Body,
             }],
+            rules_from_col: None,
         };
         render_docx(&doc(t), &Limits::default()).unwrap_err()
     };
@@ -284,7 +299,9 @@ fn the_text_width_is_the_content_width_the_tables_resolve_against() {
         rows: vec![Row {
             cells: vec![text("x")],
             can_split: true,
+            role: tool_folio_ir::RowRole::Body,
         }],
+        rules_from_col: None,
     };
     let plain = Table {
         column_specs: vec![],
@@ -309,7 +326,9 @@ fn the_text_width_is_the_content_width_the_tables_resolve_against() {
         rows: vec![Row {
             cells: vec![text("x")],
             can_split: true,
+            role: tool_folio_ir::RowRole::Body,
         }],
+        rules_from_col: None,
     }));
     assert_eq!(grid(&x), [9360]);
     assert!(x.contains("w:right=\"1440\"") && x.contains("w:left=\"1440\""));
@@ -333,10 +352,15 @@ fn pre_f59_documents() -> Vec<(&'static str, Document)> {
         span,
         role: role.into(),
         align: None,
+        indent: 0,
     };
     let t = |s: &str| CellValue::Text(s.into());
     let n = |s: &str| CellValue::Number(s.into());
-    let row = |cells: Vec<Cell>, can_split: bool| Row { cells, can_split };
+    let row = |cells: Vec<Cell>, can_split: bool| Row {
+        cells,
+        can_split,
+        role: tool_folio_ir::RowRole::Body,
+    };
     let a = Table {
         columns: 3,
         column_specs: vec![],
@@ -374,6 +398,7 @@ fn pre_f59_documents() -> Vec<(&'static str, Document)> {
                 false,
             ),
         ],
+        rules_from_col: None,
     };
     let b = Table {
         columns: 7,
@@ -386,6 +411,7 @@ fn pre_f59_documents() -> Vec<(&'static str, Document)> {
             ),
             row(vec![c(n("1"), 3, ""), c(t("x"), 4, "")], true),
         ],
+        rules_from_col: None,
     };
     let sec = |w, h, m, t: Table| {
         Section::new(
@@ -427,10 +453,11 @@ fn a_table_without_specs_is_written_byte_for_byte_as_the_pre_f59_build_wrote_it(
             "7ee543d269c39a051ef16066ea2c8734edd0cbd51876b04b972396fb23d03c59",
         ),
         (
+            // 6458 before landscape pages wrote w:orient="landscape" (21 bytes; this 7-column page is wider than tall).
             "tabloid-7col",
-            6458,
-            "7f8572c2b5d03e852d9f164903cff79f9a3579f93688bda4cd2887cf731673a2",
-            "100ad18c6f2316a2c7d2032f21a7584746204f5ce7ea298e00fdb7f4b37713c4",
+            6479,
+            "be417944653abff4ba0796019aa636817a228ef9a563c01bbdd7d4e73a40499b",
+            "072d612f94466576f624c1d18dbeab59701d4c8b4f24cb1419202ce4c380010b",
         ),
     ];
     for ((name, d), (pname, len, whole, xml_digest)) in pre_f59_documents().into_iter().zip(pinned)

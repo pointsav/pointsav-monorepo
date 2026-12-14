@@ -23,6 +23,7 @@ fn c(v: CellValue) -> Cell {
         span: 1,
         role: String::new(),
         align: None,
+        indent: 0,
     }
 }
 fn text(s: &str) -> Cell {
@@ -41,6 +42,7 @@ fn book(rows: Vec<Vec<Cell>>) -> Document {
                 .map(|cells| Row {
                     cells,
                     can_split: true,
+                    role: tool_folio_ir::RowRole::Body,
                 })
                 .collect(),
             ..Sheet::default()
@@ -134,6 +136,7 @@ fn rejections() {
             span: 2,
             role: String::new(),
             align: None,
+            indent: 0,
         }];
     }
     assert!(matches!(
@@ -180,4 +183,30 @@ fn control_characters_are_rejected() {
     }
     let d = book(vec![vec![text("tab\there\r\nok")]]);
     assert!(render_csv(&d, 0, CsvOptions::default(), &Limits::default()).is_ok());
+}
+
+// REQ: FOLIO-REQ-154
+#[test]
+fn unneutralised_leading_minus_text_is_written_byte_for_byte() {
+    let d = book(vec![vec![
+        text("-12.50"),
+        c(CellValue::Number("-12.50".into())),
+        c(CellValue::Date("2026-01-31".into())),
+    ]]);
+    let off = render_csv(
+        &d,
+        0,
+        CsvOptions {
+            neutralise_formulas: false,
+            ..CsvOptions::default()
+        },
+        &Limits::default(),
+    )
+    .unwrap();
+    assert_eq!(off, b"-12.50,-12.50,2026-01-31\r\n");
+    // With the default option the text cell gets the apostrophe and the number and date do not.
+    assert_eq!(
+        csv(&d, CsvOptions::default()),
+        "'-12.50,-12.50,2026-01-31\r\n"
+    );
 }

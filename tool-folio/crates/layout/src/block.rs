@@ -3,6 +3,7 @@
 
 //! IR blocks to pagination blocks.
 
+use crate::boxes::{merge_boxes, BoxSpec};
 use crate::ctx::{Blk, Ctx, Frag, RelDest};
 use crate::headings::toc_dest_name;
 use crate::inline::{field_seg, segs_of, InlineCx};
@@ -11,12 +12,13 @@ use crate::text::{layout_lines, Align, Geom};
 use crate::theme::Style;
 use crate::toc::toc_blks;
 use crate::tree::{
-    Area, BlockInfo, BlockKind, FontSlot, ImageItem, Item, ItemKind, NodeId, StructRole, TableInfo,
-    TextItem,
+    Area, BlockInfo, BlockKind, FontSlot, ImageItem, Item, ItemKind, LineItem, NodeId, StructRole,
+    TableInfo, TextItem,
 };
 use tool_folio_core::{Emu, FolioError, Result};
 use tool_folio_ir::{
-    display_size, Block, BreakKind, FieldKind, Heading, Image, List, Pagination, Para,
+    display_size, Align as IrAlign, Block, BreakKind, FieldKind, Heading, Image, List, Pagination,
+    Para, RuleWeight, Slots,
 };
 
 /// What block conversion needs besides the block.
@@ -41,13 +43,14 @@ impl BlockCx<'_> {
     pub(crate) fn base(&self) -> Style {
         let t = self.ctx.theme;
         Style {
-            slot: FontSlot::Regular,
+            slot: t.body_slot(),
             size: if self.area == Area::Body {
                 t.body_size
             } else {
                 t.chrome_size
             },
             ink: t.text_ink,
+            underline: false,
         }
     }
 
@@ -61,10 +64,15 @@ impl BlockCx<'_> {
 }
 
 pub(crate) fn left(x0: Emu, width: Emu) -> Geom {
-    Geom {
-        x0,
-        width,
-        align: Align::Left,
+    Geom::new(x0, width, Align::Left)
+}
+
+fn text_align(a: IrAlign) -> Align {
+    match a {
+        IrAlign::Left => Align::Left,
+        IrAlign::Right => Align::Right,
+        IrAlign::Center => Align::Center,
+        IrAlign::Justify => Align::Justify,
     }
 }
 
@@ -125,10 +133,19 @@ pub(crate) fn blocks_to_blks(
             }
             Block::Field(k) => out.push(field_blk(bc, *k, node)?),
             Block::Break(k) => out.push(break_blk(bc, *k)?),
+            Block::Spacer(h) => out.push(Blk {
+                frags: vec![Frag {
+                    height: *h,
+                    ..Frag::default()
+                }],
+                ..Blk::default()
+            }),
             Block::Image(img) => out.push(image_blk(bc, img, node)?),
+            Block::Rule(w) => out.push(rule_blk(bc, *w, node)),
+            Block::Slots(sl) => out.push(slots_blk(bc, sl, node)?),
         }
     }
-    Ok(out)
+    merge_boxes(out)
 }
 
 /// The block record for a body block (headers and footers are not recorded).
@@ -184,6 +201,139 @@ fn image_blk(bc: &BlockCx<'_>, img: &Image, node: NodeId) -> Result<Blk> {
     })
 }
 
+/// A rule block: one fragment as high as the stroke, holding a line across the width, followed by the
+/// theme's paragraph space.
+fn rule_blk(bc: &BlockCx<'_>, weight: RuleWeight, node: NodeId) -> Blk {
+    let rules = bc.ctx.theme.chrome_rules;
+    let w = rules.weight(weight);
+    let half = Emu::from_raw(w.raw().checked_div(2).unwrap_or(0));
+    let item = Item {
+        node,
+        role: StructRole::Artifact,
+        x: Emu::ZERO,
+        y: half,
+        kind: ItemKind::Line(LineItem {
+            w: bc.width,
+            weight: w,
+            ink: rules.ink,
+        }),
+        repeated: false,
+    };
+    Blk {
+        after: bc.ctx.theme.para_after,
+        frags: vec![Frag {
+            height: w,
+            items: vec![item],
+            ..Frag::default()
+        }],
+        keep_together: true,
+        ..Blk::default()
+    }
+}
+
+/// A line of three slots: each slot is laid out as one line over the whole width (left, centred or
+/// right), and the three lines are merged onto one baseline.
+fn slots_blk(bc: &BlockCx<'_>, sl: &Slots, node: NodeId) -> Result<Blk> {
+    let theme = bc.ctx.theme;
+    let base = theme.apply(&sl.role, bc.base());
+    let ps = theme.para_style(&sl.role);
+    let ic = bc.inlines(StructRole::Paragraph);
+    let mut lines: Vec<Frag> = Vec::new();
+    for (k, (inl, align)) in [
+        (&sl.left, Align::Left),
+        (&sl.centre, Align::Center),
+        (&sl.right, Align::Right),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        if inl.is_empty() {
+            continue;
+        }
+        let segs = segs_of(&ic, inl, base, node.child(k))?;
+        let geom = Geom {
+            leading: ps.leading,
+            ..Geom::new(Emu::ZERO, bc.width, align)
+        };
+        let mut frags = layout_lines(bc.ctx, &segs, geom, base)?;
+        let (Some(only), None) = (frags.pop(), frags.first()) else {
+            return Err(FolioError::Unsupported("a slot wraps onto a second line"));
+        };
+        if !only.fields.is_empty() {
+            return Err(FolioError::Unsupported(
+                "a page-number field in a slot of a body block",
+            ));
+        }
+        lines.push(only);
+    }
+    if lines.is_empty() {
+        // No slot has content: one empty line, as an empty paragraph has.
+        lines = layout_lines(bc.ctx, &[], left(Emu::ZERO, bc.width), base)?;
+    }
+    let merged = merge_slots(lines)?;
+    let mut blk = Blk {
+        before: ps.space_before.unwrap_or(Emu::ZERO),
+        after: ps.space_after.unwrap_or(theme.para_after),
+        frags: vec![merged],
+        block: info(bc, node, BlockKind::Paragraph),
+        ..Blk::default()
+    };
+    blk.keep_next = ps.keep_with_next;
+    Ok(blk)
+}
+
+/// The horizontal extent of what a fragment draws, if it draws anything.
+fn extent(f: &Frag) -> Result<Option<(Emu, Emu)>> {
+    let mut span: Option<(Emu, Emu)> = None;
+    for it in &f.items {
+        let w = match &it.kind {
+            ItemKind::Text(t) => t.width,
+            ItemKind::Line(l) => l.w,
+            ItemKind::Rect(r) => r.w,
+            ItemKind::Image(i) => i.w,
+        };
+        let end = it.x.checked_add(w)?;
+        span = Some(span.map_or((it.x, end), |(a, b)| (a.min(it.x), b.max(end))));
+    }
+    Ok(span)
+}
+
+/// Put the fragments of the slots (in order left, centre, right) on one baseline, in one fragment.
+/// Slots that overlap are `Unsupported`.
+fn merge_slots(lines: Vec<Frag>) -> Result<Frag> {
+    let (mut above, mut below) = (Emu::ZERO, Emu::ZERO);
+    for f in &lines {
+        above = above.max(f.baseline);
+        below = below.max(f.height.checked_sub(f.baseline)?);
+    }
+    let mut out = Frag {
+        height: above.checked_add(below)?,
+        baseline: above,
+        ..Frag::default()
+    };
+    let mut reach: Option<Emu> = None;
+    for f in lines {
+        let dy = above.checked_sub(f.baseline)?;
+        if let Some((from, to)) = extent(&f)? {
+            if reach.is_some_and(|r| from < r) {
+                return Err(FolioError::Unsupported("slots overlap on their line"));
+            }
+            reach = Some(to);
+        }
+        out.subst = out.subst.saturating_add(f.subst);
+        for mut it in f.items {
+            it.y = it.y.checked_add(dy)?;
+            out.items.push(it);
+        }
+        for mut l in f.links {
+            l.rect.y = l.rect.y.checked_add(dy)?;
+            out.links.push(l);
+        }
+        out.dests.extend(f.dests);
+    }
+    Ok(out)
+}
+
 fn flags(blk: &mut Blk, p: Pagination, area: Area) {
     blk.keep_next = p.keep_with_next;
     blk.page_break_before = p.page_break_before && area == Area::Body;
@@ -194,16 +344,39 @@ fn flags(blk: &mut Blk, p: Pagination, area: Area) {
 }
 
 fn para_blk(bc: &BlockCx<'_>, p: &Para, node: NodeId) -> Result<Blk> {
-    let base = bc.ctx.theme.apply(&p.role, bc.base());
+    let theme = bc.ctx.theme;
+    let base = theme.apply(&p.role, bc.base());
+    let ps = theme.para_style(&p.role);
     let segs = segs_of(&bc.inlines(StructRole::Paragraph), &p.inlines, base, node)?;
-    let frags = layout_lines(bc.ctx, &segs, left(Emu::ZERO, bc.width), base)?;
+    let boxed = BoxSpec::of(&ps, theme, bc.width, node)?;
+    // The text of a boxed paragraph is inset from the box edges on both sides.
+    let inset = boxed.map_or(Emu::ZERO, |b| b.inset);
+    let x0 = ps.indent_left.checked_add(inset)?;
+    let width = bc.width.checked_sub(x0)?.checked_sub(inset)?;
+    if width <= Emu::ZERO || width.checked_sub(ps.first_line)? <= Emu::ZERO {
+        return Err(FolioError::Invalid(
+            "paragraph indent leaves no room for text",
+        ));
+    }
+    let geom = Geom {
+        x0,
+        width,
+        align: p.align.or(ps.align).map_or(Align::Left, text_align),
+        first: ps.first_line,
+        leading: ps.leading,
+    };
+    let frags = layout_lines(bc.ctx, &segs, geom, base)?;
     let mut blk = Blk {
-        after: bc.ctx.theme.para_after,
+        before: ps.space_before.unwrap_or(Emu::ZERO),
+        after: ps.space_after.unwrap_or(theme.para_after),
         frags,
+        keep_together: ps.keep_lines,
         block: info(bc, node, BlockKind::Paragraph),
+        boxed,
         ..Blk::default()
     };
     flags(&mut blk, p.pagination, bc.area);
+    blk.keep_next |= ps.keep_with_next;
     Ok(blk)
 }
 
@@ -216,9 +389,13 @@ fn heading_blk(bc: &BlockCx<'_>, h: &Heading, node: NodeId) -> Result<Blk> {
         .copied()
         .unwrap_or(t.body_size);
     let base = Style {
-        slot: FontSlot::Bold,
+        slot: FontSlot {
+            bold: true,
+            ..t.body_slot()
+        },
         size,
         ink: t.text_ink,
+        underline: false,
     };
     let ic = bc.inlines(StructRole::Heading(h.level.clamp(1, 6)));
     let segs = segs_of(&ic, &h.inlines, base, node)?;
@@ -279,9 +456,10 @@ fn break_blk(bc: &BlockCx<'_>, kind: BreakKind) -> Result<Blk> {
 }
 
 fn marker_text(bc: &BlockCx<'_>, ordered: bool, n: usize) -> String {
+    let slot = bc.ctx.theme.body_slot();
     if ordered {
         format!("{n}.")
-    } else if bc.ctx.fonts.has(FontSlot::Regular, '\u{2022}') {
+    } else if bc.ctx.fonts.has(slot, '\u{2022}') {
         "\u{2022}".to_string()
     } else {
         "-".to_string()
@@ -295,7 +473,7 @@ fn text_width(bc: &BlockCx<'_>, text: &str, size: Emu) -> Result<(Emu, usize)> {
         let (cw, sub) =
             bc.ctx
                 .fonts
-                .width(FontSlot::Regular, c, size, bc.ctx.opts.missing_glyph)?;
+                .width(bc.ctx.theme.body_slot(), c, size, bc.ctx.opts.missing_glyph)?;
         subst = subst.saturating_add(usize::from(sub));
         w = w.checked_add(cw)?;
     }

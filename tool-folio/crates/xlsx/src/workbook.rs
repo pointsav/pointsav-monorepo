@@ -51,6 +51,38 @@ fn range(sheet: &str, n: &tool_folio_ir::DefinedName) -> String {
     format!("'{quoted}'!{}:{}", abs(r0, n.col), abs(r1, c1))
 }
 
+/// The sheet-scoped `_xlnm.Print_Area` and `_xlnm.Print_Titles` names of one sheet.
+fn print_names(out: &mut String, idx: usize, sh: &Sheet) -> Result<()> {
+    if let Some(a) = &sh.print.area {
+        write!(
+            out,
+            "<definedName name=\"_xlnm.Print_Area\" localSheetId=\"{idx}\">"
+        )
+        .ok();
+        let n = tool_folio_ir::DefinedName {
+            name: String::new(),
+            row: a.row,
+            col: a.col,
+            rows: a.rows,
+            cols: a.cols,
+        };
+        escape_into(out, &range(&sh.name, &n))?;
+        out.push_str("</definedName>");
+    }
+    if let Some(t) = &sh.print.title_rows {
+        write!(
+            out,
+            "<definedName name=\"_xlnm.Print_Titles\" localSheetId=\"{idx}\">'"
+        )
+        .ok();
+        escape_into(out, &sh.name.replace('\'', "''"))?;
+        let first = u64::from(t.first).saturating_add(1);
+        let last = u64::from(t.first).saturating_add(u64::from(t.count));
+        write!(out, "'!${first}:${last}</definedName>").ok();
+    }
+    Ok(())
+}
+
 pub(crate) fn workbook_xml(sheets: &[Sheet]) -> Result<String> {
     let mut s = format!("{DECL}<workbook xmlns=\"{NS}\" xmlns:r=\"{NS_R}\"><bookViews><workbookView/></bookViews><sheets>");
     for (i, sh) in sheets.iter().enumerate() {
@@ -61,7 +93,7 @@ pub(crate) fn workbook_xml(sheets: &[Sheet]) -> Result<String> {
     }
     s.push_str("</sheets>");
     let mut names = String::new();
-    for sh in sheets {
+    for (idx, sh) in sheets.iter().enumerate() {
         for n in &sh.names {
             names.push_str("<definedName name=\"");
             escape_into(&mut names, &n.name)?;
@@ -69,6 +101,7 @@ pub(crate) fn workbook_xml(sheets: &[Sheet]) -> Result<String> {
             escape_into(&mut names, &range(&sh.name, n))?;
             names.push_str("</definedName>");
         }
+        print_names(&mut names, idx, sh)?;
     }
     if !names.is_empty() {
         write!(s, "<definedNames>{names}</definedNames>").ok();

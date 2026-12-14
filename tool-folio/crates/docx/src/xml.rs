@@ -34,3 +34,28 @@ pub(crate) fn escape_into(out: &mut String, s: &str) -> Result<()> {
     }
     Ok(())
 }
+
+/// Escape `s` for a double-quoted attribute value: as [`escape_into`], and a tab, line feed or carriage
+/// return as a character reference too, because an XML reader normalises such a character in an attribute
+/// value to a space and the value would not read back as written.
+///
+/// # Errors
+/// `Invalid` when `s` contains a character XML 1.0 forbids.
+pub(crate) fn escape_attr_into(out: &mut String, s: &str) -> Result<()> {
+    let mut plain = String::new();
+    for c in s.chars() {
+        match c {
+            '\t' | '\n' | '\r' => {
+                escape_into(out, &plain)?;
+                plain.clear();
+                out.push_str(match c {
+                    '\t' => "&#9;",
+                    '\n' => "&#10;",
+                    _ => "&#13;",
+                });
+            }
+            _ => plain.push(c),
+        }
+    }
+    escape_into(out, &plain)
+}

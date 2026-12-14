@@ -1,0 +1,1 @@
+SUMIFS(A1:A3,B1:B3,"a*",C1:C3,">=-3")+COUNTIF(B1:B3,"A?r~*")+'My Sheet'!A1
