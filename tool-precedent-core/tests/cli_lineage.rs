@@ -179,3 +179,29 @@ fn a_malformed_draw_register_is_reported_not_treated_as_empty() {
         assert!(out.contains("expected 6"), "{cmd}: {out}");
     }
 }
+
+#[test]
+fn versions_lists_every_authors_initials_not_only_jw() {
+    let w = Work::new("authors");
+    for f in [
+        "Memo_A_JW1.html",
+        "Memo_A_MW2.html",
+        "Memo_A_AI3.html",
+        "Memo_A_X4.html",
+        "Memo_A_JW.html",
+        "Memo_A_FIN.html",
+        "Memo_B_mw1.html",
+    ] {
+        w.doc(f);
+    }
+    fs::write(w.0.join("wip/Memo_A_MW2.pdf"), "x").expect("pdf");
+    let o = w.run(&["versions", "--dir", "wip"]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert_eq!(
+        fs::read_to_string(w.0.join("precedent/versions.csv")).expect("read"),
+        "instrument,version,file,pdf_present,captured\n\
+         Memo_A,JW1,Memo_A_JW1.html,false,\n\
+         Memo_A,MW2,Memo_A_MW2.html,true,\n\
+         Memo_A,AI3,Memo_A_AI3.html,false,\n"
+    );
+}

@@ -33,6 +33,7 @@ pub fn read_draws(path: &Path) -> Result<Vec<DrawRow>, String> {
     if rows.is_empty() {
         return Ok(vec![]);
     }
+    crate::csv::check_first_is_header(&rows).map_err(at)?;
     rows.remove(0);
     rows.retain(|r| r.1.iter().any(|c| !c.is_empty()));
     crate::csv::check_widths(&rows, "6", |n| n == 6).map_err(at)?;

@@ -289,7 +289,10 @@ fn cmd_versions(rest: &[String], root: &Path) -> ExitCode {
             "{scan_dir}: not a folder under the root; the index was not changed"
         ));
     }
-    let rows = versions::scan_versions(root, &scan_dir);
+    let rows = match versions::scan_versions(root, &scan_dir) {
+        Ok(r) => r,
+        Err(e) => return fail(&format!("{scan_dir}: {e}; the index was not changed")),
+    };
     match versions::write_versions(&rows, &out) {
         Ok(()) => {
             println!("wrote {} version rows to {}", rows.len(), out.display());

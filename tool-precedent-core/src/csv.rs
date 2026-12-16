@@ -103,6 +103,17 @@ pub fn parse_records(s: &str) -> Result<Vec<Record>, String> {
     }
 }
 
+/// The first record of a register must be its header (its second column is `version`); a file with no
+/// header is an error, never a file whose first row is dropped as if it were one.
+pub fn check_first_is_header(rows: &[Record]) -> Result<(), String> {
+    match rows.first() {
+        Some((_, cells)) if cells.get(1).map(String::as_str) != Some("version") => Err(
+            "the first line is not the header (the second column must be `version`); add the header before reading".into(),
+        ),
+        _ => Ok(()),
+    }
+}
+
 /// Refuses ragged rows: every record whose field count fails `ok` is counted, and the first one
 /// is named by line. `expected` is the wording of the allowed count, for the message.
 pub fn check_widths(

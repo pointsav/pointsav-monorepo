@@ -22,7 +22,8 @@ fn list(root: &Root, dirs: &str) -> Result<Vec<(String, PathBuf)>> {
         }
         for e in std::fs::read_dir(&dir)? {
             let e = e?;
-            if e.path().is_file() {
+            // A link is not followed: a document must be a real file inside the folder.
+            if e.file_type()?.is_file() {
                 if let Some(n) = e.file_name().to_str() {
                     out.push((n.to_string(), e.path()));
                 }

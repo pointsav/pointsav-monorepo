@@ -42,6 +42,7 @@ pub fn read_changes(path: &Path) -> Result<Vec<ChangeRow>, String> {
     };
     let at = |e: String| format!("{}: {e}", path.display());
     let rows = crate::csv::parse_records(&text).map_err(at)?;
+    crate::csv::check_first_is_header(&rows).map_err(at)?;
     let body = rows.get(1..).unwrap_or_default(); // after the header
     crate::csv::check_widths(body, "9", |n| n == 9).map_err(at)?;
     let mut out = Vec::new();

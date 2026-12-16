@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
-//! The version lineage (`precedent/versions.csv`): every `<base>_JW<N>.html` in a folder.
+//! The version lineage (`precedent/versions.csv`): every `<base>_<INITIALS><N>.html` in a folder, any author (`JW1`, `MW2`, `AI3`).
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// Scans `<root>/<dir>` for `<base>_JW<N>.html` and returns `(base, JW<N>, file, pdf_present)`, ordered by base then N.
-pub fn scan_versions(root: &Path, dir: &str) -> Vec<(String, String, String, bool)> {
+/// Scans `<root>/<dir>` for `<base>_<INITIALS><N>.html` (initials 2 to 6 capital letters) and returns
+/// `(base, <INITIALS><N>, file, pdf_present)`, ordered by base, then N, then initials.
+pub fn scan_versions(
+    root: &Path,
+    dir: &str,
+) -> std::io::Result<Vec<(String, String, String, bool)>> {
     let dir = root.join(dir);
-    let mut found: BTreeMap<(String, u32), (String, bool)> = BTreeMap::new();
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return Vec::new();
-    };
-    for e in entries.flatten() {
+    let mut found: BTreeMap<(String, u32, String), (String, bool)> = BTreeMap::new();
+    for e in std::fs::read_dir(&dir)? {
+        let e = e?;
         let p = e.path();
         if p.extension().and_then(|s| s.to_str()) != Some("html") {
             continue;
@@ -19,17 +21,32 @@ pub fn scan_versions(root: &Path, dir: &str) -> Vec<(String, String, String, boo
         let Some(stem) = p.file_stem().and_then(|s| s.to_str()) else {
             continue;
         };
-        let Some(i) = stem.rfind("_JW") else { continue };
-        let Ok(n) = stem[i + 3..].parse::<u32>() else {
+        let Some((base, who, n)) = split_version(stem) else {
             continue;
         };
         let pdf = dir.join(format!("{stem}.pdf")).exists();
-        found.insert((stem[..i].to_string(), n), (format!("{stem}.html"), pdf));
+        found.insert((base, n, who), (format!("{stem}.html"), pdf));
     }
-    found
+    Ok(found
         .into_iter()
-        .map(|((b, n), (f, p))| (b, format!("JW{n}"), f, p))
-        .collect()
+        .map(|((b, n, who), (f, p))| (b, format!("{who}{n}"), f, p))
+        .collect())
+}
+
+/// `Memo_A_MW2` gives `("Memo_A", "MW", 2)`: the last `_` token is 2 to 6 capital letters then digits,
+/// and something comes before it.
+fn split_version(stem: &str) -> Option<(String, String, u32)> {
+    let (base, last) = stem.rsplit_once('_')?;
+    let at = last.find(|c: char| c.is_ascii_digit())?;
+    let (who, digits) = last.split_at(at);
+    if base.is_empty()
+        || !(2..=6).contains(&who.len())
+        || !who.bytes().all(|b| b.is_ascii_uppercase())
+        || !digits.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    Some((base.to_string(), who.to_string(), digits.parse().ok()?))
 }
 
 pub fn write_versions(rows: &[(String, String, String, bool)], out: &Path) -> std::io::Result<()> {

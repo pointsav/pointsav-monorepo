@@ -561,9 +561,6 @@ impl Registry {
         let CheckTables {
             class_first,
             alias_names,
-            fam_names,
-            glyph_ids,
-            label_classes,
             ..
         } = t;
         for r in &self.classes {
@@ -593,32 +590,43 @@ impl Registry {
                     );
                 }
             }
-            for l in toks(g(r, "label")) {
-                if !label_classes.contains(&l) {
-                    bad(
-                        f,
-                        format!(
+            Self::check_class_refs(r, c, t, f);
+        }
+    }
+
+    /// One ts-classes.csv row: its labels, glyphs and family names resolve.
+    fn check_class_refs(r: &Row, c: &str, t: &CheckTables, f: &mut Vec<Finding>) {
+        let CheckTables {
+            fam_names,
+            glyph_ids,
+            label_classes,
+            ..
+        } = t;
+        for l in toks(g(r, "label")) {
+            if !label_classes.contains(&l) {
+                bad(
+                    f,
+                    format!(
                         "ts-classes.csv: '{c}' label '{l}' is not a label_class in ts-labels.csv"
                     ),
-                    );
-                }
+                );
             }
-            for gl in toks(g(r, "glyph")) {
-                if !glyph_ids.contains(&gl) {
+        }
+        for gl in toks(g(r, "glyph")) {
+            if !glyph_ids.contains(&gl) {
+                bad(
+                    f,
+                    format!("ts-classes.csv: '{c}' glyph '{gl}' is not in ts-glyphs.csv"),
+                );
+            }
+        }
+        for k in ["families", "word_families"] {
+            for t in toks(g(r, k)) {
+                if t != "all" && !fam_names.contains(&t) {
                     bad(
                         f,
-                        format!("ts-classes.csv: '{c}' glyph '{gl}' is not in ts-glyphs.csv"),
+                        format!("ts-classes.csv: '{c}' {k} names unknown family '{t}'"),
                     );
-                }
-            }
-            for k in ["families", "word_families"] {
-                for t in toks(g(r, k)) {
-                    if t != "all" && !fam_names.contains(&t) {
-                        bad(
-                            f,
-                            format!("ts-classes.csv: '{c}' {k} names unknown family '{t}'"),
-                        );
-                    }
                 }
             }
         }
@@ -627,7 +635,6 @@ impl Registry {
     /// ts-geometry.csv: unique ids, closed sources, known families, classes and alias targets resolve.
     fn check_geometry(&self, t: &CheckTables, f: &mut Vec<Finding>) {
         let CheckTables {
-            class_names,
             class_first,
             alias_names,
             fam_names,
@@ -661,23 +668,7 @@ impl Registry {
                     bad(f, format!("ts-geometry.csv: {id}: unknown family '{t}'"));
                 }
             }
-            let cl = g(r, "class");
-            if !cl.is_empty() && !matches!(g(r, "source"), "ua") {
-                let base = cl.trim_start_matches("(word) ");
-                let first = base.split('.').next().unwrap_or(base);
-                let ok = class_names.contains(&cl)
-                    || class_first.contains(&base)
-                    || class_first.contains(&first)
-                    || alias_names.iter().any(|x| x == base || x == first)
-                    || elems.iter().any(|e| e == first)
-                    || g(r, "source") == "word";
-                if !ok {
-                    bad(
-                        f,
-                        format!("ts-geometry.csv: {id}: class '{cl}' is not in ts-classes.csv"),
-                    );
-                }
-            }
+            Self::check_geometry_class(r, id, &elems, t, f);
             let a = g(r, "alias_of");
             if !a.is_empty()
                 && !class_first.contains(&a)
@@ -687,6 +678,39 @@ impl Registry {
                 bad(
                     f,
                     format!("ts-geometry.csv: {id}: alias_of '{a}' resolves to no class or row"),
+                );
+            }
+        }
+    }
+
+    /// One ts-geometry.csv row: its class (outside `ua` rows) is a class, alias or element.
+    fn check_geometry_class(
+        r: &Row,
+        id: &str,
+        elems: &[String],
+        t: &CheckTables,
+        f: &mut Vec<Finding>,
+    ) {
+        let CheckTables {
+            class_names,
+            class_first,
+            alias_names,
+            ..
+        } = t;
+        let cl = g(r, "class");
+        if !cl.is_empty() && !matches!(g(r, "source"), "ua") {
+            let base = cl.trim_start_matches("(word) ");
+            let first = base.split('.').next().unwrap_or(base);
+            let ok = class_names.contains(&cl)
+                || class_first.contains(&base)
+                || class_first.contains(&first)
+                || alias_names.iter().any(|x| x == base || x == first)
+                || elems.iter().any(|e| e == first)
+                || g(r, "source") == "word";
+            if !ok {
+                bad(
+                    f,
+                    format!("ts-geometry.csv: {id}: class '{cl}' is not in ts-classes.csv"),
                 );
             }
         }
@@ -814,37 +838,43 @@ impl Registry {
                     if !body.contains(&text) {
                         bad(f, format!("{file}: the generated block differs from ts-geometry.csv (re-run registry css --component {c})"));
                     }
-                    let lines: Vec<&str> = body.lines().collect();
-                    for r in self
-                        .geometry
-                        .iter()
-                        .filter(|r| g(r, "component") == c && g(r, "source") == "css")
+                    self.check_evidence_lines(&c, file, &body, f);
+                }
+            }
+        }
+    }
+
+    /// The css rows of component `c`: each evidence names `file:<line>` and that line of `body`
+    /// starts with the row's selector.
+    fn check_evidence_lines(&self, c: &str, file: &str, body: &str, f: &mut Vec<Finding>) {
+        let lines: Vec<&str> = body.lines().collect();
+        for r in self
+            .geometry
+            .iter()
+            .filter(|r| g(r, "component") == c && g(r, "source") == "css")
+        {
+            let ev = g(r, "evidence").split(';').next().unwrap_or("");
+            match ev
+                .rsplit_once(':')
+                .and_then(|(p, n)| n.parse::<usize>().ok().map(|n| (p, n)))
+            {
+                Some((p, n)) if file.ends_with(p) || p.ends_with(file) => {
+                    if !n
+                        .checked_sub(1)
+                        .and_then(|i| lines.get(i))
+                        .map(|l| l.starts_with(&format!("{}{{", g(r, "selector"))))
+                        .unwrap_or(false)
                     {
-                        let ev = g(r, "evidence").split(';').next().unwrap_or("");
-                        match ev
-                            .rsplit_once(':')
-                            .and_then(|(p, n)| n.parse::<usize>().ok().map(|n| (p, n)))
-                        {
-                            Some((p, n)) if file.ends_with(p) || p.ends_with(file.as_str()) => {
-                                if !n
-                                    .checked_sub(1)
-                                    .and_then(|i| lines.get(i))
-                                    .map(|l| l.starts_with(&format!("{}{{", g(r, "selector"))))
-                                    .unwrap_or(false)
-                                {
-                                    bad(f, format!("ts-geometry.csv: {}: evidence line {n} of {file} does not start with '{}{{'", g(r, "id"), g(r, "selector")));
-                                }
-                            }
-                            _ => bad(
-                                f,
-                                format!(
-                                "ts-geometry.csv: {}: evidence does not start with {file}:<line>",
-                                g(r, "id")
-                            ),
-                            ),
-                        }
+                        bad(f, format!("ts-geometry.csv: {}: evidence line {n} of {file} does not start with '{}{{'", g(r, "id"), g(r, "selector")));
                     }
                 }
+                _ => bad(
+                    f,
+                    format!(
+                        "ts-geometry.csv: {}: evidence does not start with {file}:<line>",
+                        g(r, "id")
+                    ),
+                ),
             }
         }
     }
@@ -894,6 +924,18 @@ impl Registry {
     }
     /// Design-token JSON (W3C DTCG draft): dimension / typography / fontWeight tokens; byte-identical to `script-typeset-reference.py dtcg`.
     pub fn dtcg(&self, family: Option<&str>) -> String {
+        let fam_node = self.dtcg_families(family);
+        let comp_node = self.dtcg_components(family);
+        let root = J::obj()
+            .with("$description", J::s("Woodfine unified typesetting registry (P-34), generated from precedent/registry/ts-geometry.csv. Dimensions in px (DTCG allows px/rem only); the source pt and Word twips ride in $extensions."))
+            .with("ts", J::obj().with("family", fam_node).with("component", comp_node));
+        let mut out = String::new();
+        root.dump(&mut out, 0);
+        out
+    }
+
+    /// The `ts.family` node of `dtcg`: body typography and page margins of each family with a body.
+    fn dtcg_families(&self, family: Option<&str>) -> J {
         let mut fam_node = J::obj();
         for f in &self.families {
             let name = g(f, "family");
@@ -938,6 +980,11 @@ impl Registry {
                     .with("page-margin", J::Arr(margins)),
             );
         }
+        fam_node
+    }
+
+    /// The `ts.component` node of `dtcg`: one node per live, non-`ua` geometry row that applies.
+    fn dtcg_components(&self, family: Option<&str>) -> J {
         let mut comp_node = J::obj();
         for r in &self.geometry {
             if g(r, "status") == "retired" || g(r, "source") == "ua" {
@@ -976,76 +1023,10 @@ impl Registry {
                 if v.is_empty() {
                     continue;
                 }
-                let dashed = k.replace('_', "-");
-                if let Some(pt) = pt_value(v) {
-                    node.set(&dashed, dim(pt));
-                } else if *k == "font_weight" {
-                    node.set(
-                        "font-weight",
-                        J::obj().with("$type", J::s("fontWeight")).with(
-                            "$value",
-                            if v == "bold" {
-                                J::Raw("700".into())
-                            } else if v == "normal" {
-                                J::Raw("400".into())
-                            } else {
-                                J::Str(v.into())
-                            },
-                        ),
-                    );
-                } else if (*k == "orphans" || *k == "widows")
-                    && v.chars().all(|c| c.is_ascii_digit())
-                {
-                    node.set(
-                        k,
-                        J::obj().with("$type", J::s("number")).with(
-                            "$value",
-                            J::Raw(
-                                v.parse::<u64>()
-                                    .map(|n| n.to_string())
-                                    .unwrap_or_else(|_| v.to_string()),
-                            ),
-                        ),
-                    );
-                } else if *k == "line_height"
-                    && !v.is_empty()
-                    && v.chars().all(|c| c.is_ascii_digit() || c == '.')
-                {
-                    node.set(
-                        "line-height",
-                        J::obj()
-                            .with("$type", J::s("number"))
-                            .with("$value", J::Raw(fl(pf(v)))),
-                    );
-                } else if (*k == "color" || *k == "background") && v.starts_with('#') {
-                    node.set(
-                        k,
-                        J::obj()
-                            .with("$type", J::s("color"))
-                            .with("$value", J::Str(v.into())),
-                    );
-                } else if v == "0" {
-                    node.set(&dashed, dim(0.0));
-                } else {
-                    node.set(
-                        &dashed,
-                        J::obj().with("$value", J::Str(v.into())).with(
-                            "$extensions",
-                            J::obj().with(
-                                "com.pointsav.typeset",
-                                J::obj().with("css-keyword", J::Raw("true".into())),
-                            ),
-                        ),
-                    );
-                }
+                dtcg_set_column(node, k, v);
             }
         }
-        let root = J::obj()
-            .with("$description", J::s("Woodfine unified typesetting registry (P-34), generated from precedent/registry/ts-geometry.csv. Dimensions in px (DTCG allows px/rem only); the source pt and Word twips ride in $extensions."))
-            .with("ts", J::obj().with("family", fam_node).with("component", comp_node));
-        let mut out = String::new();
-        root.dump(&mut out, 0);
-        out
+        comp_node
     }
 
     // ------------------------------------------------------------------------------------------------ lookup (lint)
@@ -1464,128 +1445,202 @@ pub fn scan_html_count(src: &str) -> crate::error::Result<usize> {
 /// Minimal tolerant HTML scanner (no dependencies): elements of the `<body>` with line, class list, `style=` and (for span.clm / span.clm-r) their text.
 /// Refuses (typed) input nested deeper than `MAX_HTML_DEPTH` or capturing more than `MAX_LABEL_BYTES` of label text.
 fn scan_html(src: &str) -> crate::error::Result<Scan> {
-    use crate::error::CoreError;
-    let mut label_bytes = 0usize;
     let b = src.as_bytes();
     let mut i = 0usize;
-    let mut line = 1usize;
-    let mut elements: Vec<El> = vec![];
-    let mut styles = String::new();
-    let mut stack: Vec<(String, Option<usize>)> = vec![]; // (tag, index into elements when a label capture is open)
-    let mut in_body = find_ascii_ci(src, "<body").is_none();
-    let mut label_buf: BTreeMap<usize, String> = BTreeMap::new();
+    let mut st = ScanState {
+        label_bytes: 0,
+        line: 1,
+        elements: vec![],
+        styles: String::new(),
+        stack: vec![],
+        in_body: find_ascii_ci(src, "<body").is_none(),
+        label_buf: BTreeMap::new(),
+    };
     while i < b.len() {
         if b[i] != b'<' {
             let j = src[i..].find('<').map(|p| i + p).unwrap_or(b.len());
-            let text = &src[i..j];
-            if !label_buf.is_empty() {
-                let d = decode(text);
-                label_bytes = label_bytes.saturating_add(d.len().saturating_mul(label_buf.len()));
-                if label_bytes > MAX_LABEL_BYTES {
-                    return Err(CoreError::TooLarge(format!(
-                        "line {line}: nested labels capture more than {MAX_LABEL_BYTES} bytes"
-                    )));
-                }
-                for v in label_buf.values_mut() {
-                    v.push_str(&d);
-                }
-            }
-            line += text.matches('\n').count();
+            st.text(&src[i..j])?;
             i = j;
             continue;
         }
         let rest = &src[i..];
-        if rest.starts_with("<!--") {
-            let e = rest.find("-->").map(|p| p + 3).unwrap_or(rest.len());
-            line += rest[..e].matches('\n').count();
-            i += e;
-            continue;
-        }
-        if rest.starts_with("<!") || rest.starts_with("<?") {
-            let e = rest.find('>').map(|p| p + 1).unwrap_or(rest.len());
-            line += rest[..e].matches('\n').count();
+        if let Some(e) = markup_declaration_len(rest) {
+            st.line += rest[..e].matches('\n').count();
             i += e;
             continue;
         }
         let close = rest.starts_with("</");
         let name_start = if close { 2 } else { 1 };
-        // the first-letter test comes before the name search: searching first made "<1<1<1..." quadratic
-        if !rest[name_start..]
-            .chars()
-            .next()
-            .map(|c| c.is_ascii_alphabetic())
-            .unwrap_or(false)
-        {
+        let Some((name_len, tag)) = tag_name(rest, name_start) else {
             i += 1;
             continue;
-        }
-        let name_len = rest[name_start..]
-            .find(|c: char| c.is_whitespace() || c == '>' || c == '/')
-            .unwrap_or(rest.len() - name_start);
-        let tag = rest[name_start..name_start + name_len].to_ascii_lowercase();
-        // end of the tag, honouring quotes
-        let mut q = 0u8;
-        let mut e = name_start + name_len;
-        let rb = rest.as_bytes();
-        while e < rb.len() {
-            let c = rb[e];
-            if q != 0 {
-                if c == q {
-                    q = 0;
-                }
-            } else if c == b'"' || c == b'\'' {
-                q = c;
-            } else if c == b'>' {
-                break;
-            }
-            e += 1;
-        }
+        };
+        let e = tag_end(rest, name_start + name_len);
         let inner = &rest[name_start + name_len..e.min(rest.len())];
-        let tag_line = line;
-        line += rest[..(e + 1).min(rest.len())].matches('\n').count();
+        let tag_line = st.line;
+        st.line += rest[..(e + 1).min(rest.len())].matches('\n').count();
         i += (e + 1).min(rest.len());
         if close {
-            if tag == "body" {
-                in_body = false;
-            }
-            if let Some(p) = stack.iter().rposition(|s| s.0 == tag) {
-                for (_, cap) in stack.drain(p..) {
-                    if let Some(ix) = cap {
-                        if let Some(t) = label_buf.remove(&ix) {
-                            elements[ix].label_text = Some(t);
-                        }
-                    }
-                }
-            }
+            st.close(&tag);
             continue;
         }
         let (attrs, selfclose) = parse_attrs(inner);
         if tag == "body" {
-            in_body = true;
+            st.in_body = true;
             continue;
         }
         if tag == "style" || tag == "script" {
-            let end = find_ascii_ci(&src[i..], &format!("</{tag}"))
-                .map(|p| i + p)
-                .unwrap_or(b.len());
-            if tag == "style" {
-                styles.push_str(&src[i..end]);
-                styles.push('\n');
-            }
-            line += src[i..end].matches('\n').count();
-            i = end;
+            i = st.raw_text(src, i, &tag);
             continue;
         }
+        st.open(tag, &attrs, selfclose, tag_line)?;
+    }
+    Ok(Scan {
+        elements: st.elements,
+        styles: st.styles,
+    })
+}
+
+/// The length of a comment (`<!-- ... -->`) or a declaration / processing instruction (`<!...>`,
+/// `<?...>`) at the start of `rest`, through its end or the end of the input; None for anything else.
+fn markup_declaration_len(rest: &str) -> Option<usize> {
+    if rest.starts_with("<!--") {
+        return Some(rest.find("-->").map(|p| p + 3).unwrap_or(rest.len()));
+    }
+    if rest.starts_with("<!") || rest.starts_with("<?") {
+        return Some(rest.find('>').map(|p| p + 1).unwrap_or(rest.len()));
+    }
+    None
+}
+
+/// The length and lower-cased name of the tag whose name starts at `name_start` in `rest`; None
+/// when the name does not start with an ASCII letter (not a tag).
+fn tag_name(rest: &str, name_start: usize) -> Option<(usize, String)> {
+    // the first-letter test comes before the name search: searching first made "<1<1<1..." quadratic
+    if !rest[name_start..]
+        .chars()
+        .next()
+        .map(|c| c.is_ascii_alphabetic())
+        .unwrap_or(false)
+    {
+        return None;
+    }
+    let name_len = rest[name_start..]
+        .find(|c: char| c.is_whitespace() || c == '>' || c == '/')
+        .unwrap_or(rest.len() - name_start);
+    Some((
+        name_len,
+        rest[name_start..name_start + name_len].to_ascii_lowercase(),
+    ))
+}
+
+/// The index of the `>` that ends the tag in `rest`, searching from `from`, honouring quotes
+/// (`rest.len()` when there is none).
+fn tag_end(rest: &str, from: usize) -> usize {
+    // end of the tag, honouring quotes
+    let mut q = 0u8;
+    let mut e = from;
+    let rb = rest.as_bytes();
+    while e < rb.len() {
+        let c = rb[e];
+        if q != 0 {
+            if c == q {
+                q = 0;
+            }
+        } else if c == b'"' || c == b'\'' {
+            q = c;
+        } else if c == b'>' {
+            break;
+        }
+        e += 1;
+    }
+    e
+}
+
+/// The running state of `scan_html`.
+struct ScanState {
+    label_bytes: usize,
+    line: usize,
+    elements: Vec<El>,
+    styles: String,
+    stack: Vec<(String, Option<usize>)>, // (tag, index into elements when a label capture is open)
+    in_body: bool,
+    label_buf: BTreeMap<usize, String>,
+}
+
+impl ScanState {
+    /// Text between tags: appended (decoded) to every open label capture; counts its lines.
+    fn text(&mut self, text: &str) -> crate::error::Result<()> {
+        use crate::error::CoreError;
+        let line = self.line;
+        if !self.label_buf.is_empty() {
+            let d = decode(text);
+            self.label_bytes = self
+                .label_bytes
+                .saturating_add(d.len().saturating_mul(self.label_buf.len()));
+            if self.label_bytes > MAX_LABEL_BYTES {
+                return Err(CoreError::TooLarge(format!(
+                    "line {line}: nested labels capture more than {MAX_LABEL_BYTES} bytes"
+                )));
+            }
+            for v in self.label_buf.values_mut() {
+                v.push_str(&d);
+            }
+        }
+        self.line += text.matches('\n').count();
+        Ok(())
+    }
+
+    /// A close tag: pops the stack through the nearest open `tag`, closing its label captures.
+    fn close(&mut self, tag: &str) {
+        if tag == "body" {
+            self.in_body = false;
+        }
+        if let Some(p) = self.stack.iter().rposition(|s| s.0 == tag) {
+            for (_, cap) in self.stack.drain(p..) {
+                if let Some(ix) = cap {
+                    if let Some(t) = self.label_buf.remove(&ix) {
+                        self.elements[ix].label_text = Some(t);
+                    }
+                }
+            }
+        }
+    }
+
+    /// The body of a `<style>` or `<script>` opened before `i`: skipped to its close tag (a style's
+    /// text is kept); returns the index of that close tag (or the end of the input).
+    fn raw_text(&mut self, src: &str, i: usize, tag: &str) -> usize {
+        let end = find_ascii_ci(&src[i..], &format!("</{tag}"))
+            .map(|p| i + p)
+            .unwrap_or(src.len());
+        if tag == "style" {
+            self.styles.push_str(&src[i..end]);
+            self.styles.push('\n');
+        }
+        self.line += src[i..end].matches('\n').count();
+        end
+    }
+
+    /// An open tag: recorded as an element when in the body (opening a label capture for
+    /// span.clm / span.clm-r), then pushed on the stack unless void or self-closing.
+    fn open(
+        &mut self,
+        tag: String,
+        attrs: &[(String, String)],
+        selfclose: bool,
+        tag_line: usize,
+    ) -> crate::error::Result<()> {
+        use crate::error::CoreError;
         let classes: Vec<String> = attrs
             .iter()
             .find(|a| a.0 == "class")
             .map(|a| a.1.split_whitespace().map(String::from).collect())
             .unwrap_or_default();
         let mut cap = None;
-        if in_body {
-            let ix = elements.len();
+        if self.in_body {
+            let ix = self.elements.len();
             let is_label = tag == "span" && classes.iter().any(|c| c == "clm" || c == "clm-r");
-            elements.push(El {
+            self.elements.push(El {
                 tag: tag.clone(),
                 line: tag_line,
                 classes,
@@ -1594,20 +1649,20 @@ fn scan_html(src: &str) -> crate::error::Result<Scan> {
             });
             if is_label && !selfclose {
                 cap = Some(ix);
-                label_buf.insert(ix, String::new());
+                self.label_buf.insert(ix, String::new());
             }
         }
         if !selfclose && !VOID.contains(&tag.as_str()) {
-            if stack.len() >= MAX_HTML_DEPTH {
+            if self.stack.len() >= MAX_HTML_DEPTH {
                 return Err(CoreError::TooDeep {
                     limit: MAX_HTML_DEPTH,
                     line: tag_line,
                 });
             }
-            stack.push((tag, cap));
+            self.stack.push((tag, cap));
         }
+        Ok(())
     }
-    Ok(Scan { elements, styles })
 }
 
 fn parse_attrs(s: &str) -> (Vec<(String, String)>, bool) {
@@ -1784,6 +1839,72 @@ fn pf(s: &str) -> f64 {
 }
 fn tw(pt: f64) -> i64 {
     (pt * 20.0).round_ties_even() as i64
+}
+/// One non-empty geometry column `k` = `v` of a `dtcg` component node: a dimension, font weight,
+/// number, colour or (otherwise) a CSS keyword token.
+fn dtcg_set_column(node: &mut J, k: &str, v: &str) {
+    let dashed = k.replace('_', "-");
+    if let Some(pt) = pt_value(v) {
+        node.set(&dashed, dim(pt));
+    } else if k == "font_weight" {
+        node.set("font-weight", font_weight_token(v));
+    } else if (k == "orphans" || k == "widows") && v.chars().all(|c| c.is_ascii_digit()) {
+        node.set(
+            k,
+            J::obj().with("$type", J::s("number")).with(
+                "$value",
+                J::Raw(
+                    v.parse::<u64>()
+                        .map(|n| n.to_string())
+                        .unwrap_or_else(|_| v.to_string()),
+                ),
+            ),
+        );
+    } else if k == "line_height"
+        && !v.is_empty()
+        && v.chars().all(|c| c.is_ascii_digit() || c == '.')
+    {
+        node.set(
+            "line-height",
+            J::obj()
+                .with("$type", J::s("number"))
+                .with("$value", J::Raw(fl(pf(v)))),
+        );
+    } else if (k == "color" || k == "background") && v.starts_with('#') {
+        node.set(
+            k,
+            J::obj()
+                .with("$type", J::s("color"))
+                .with("$value", J::Str(v.into())),
+        );
+    } else if v == "0" {
+        node.set(&dashed, dim(0.0));
+    } else {
+        node.set(
+            &dashed,
+            J::obj().with("$value", J::Str(v.into())).with(
+                "$extensions",
+                J::obj().with(
+                    "com.pointsav.typeset",
+                    J::obj().with("css-keyword", J::Raw("true".into())),
+                ),
+            ),
+        );
+    }
+}
+
+/// A DTCG fontWeight token: `bold` is 700, `normal` is 400, anything else stays a string.
+fn font_weight_token(v: &str) -> J {
+    J::obj().with("$type", J::s("fontWeight")).with(
+        "$value",
+        if v == "bold" {
+            J::Raw("700".into())
+        } else if v == "normal" {
+            J::Raw("400".into())
+        } else {
+            J::Str(v.into())
+        },
+    )
 }
 fn dim(pt: f64) -> J {
     J::obj()
