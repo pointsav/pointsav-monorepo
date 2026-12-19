@@ -1763,68 +1763,119 @@ impl J {
             other => other,
         }
     }
-    /// Recursive, but not on input depth: `dtcg` builds a tree of fixed shape (at most
-    /// `J_MAX_DEPTH` levels) whatever the registry holds, so the recursion is bounded by construction.
+    /// Iterative (an explicit stack of open containers, no recursion), so its depth is never
+    /// bounded by the call stack. `dtcg` builds a tree of fixed shape (at most `J_MAX_DEPTH`
+    /// levels) whatever the registry holds; a deeper tree is written in the same layout.
     fn dump(&self, o: &mut String, lvl: usize) {
-        debug_assert!(lvl <= J_MAX_DEPTH, "J tree deeper than its fixed shape");
-        let pad = |n: usize| " ".repeat(n);
-        match self {
-            J::Str(s) => {
-                o.push('"');
-                for c in s.chars() {
-                    match c {
-                        '"' => o.push_str("\\\""),
-                        '\\' => o.push_str("\\\\"),
-                        '\n' => o.push_str("\\n"),
-                        '\r' => o.push_str("\\r"),
-                        '\t' => o.push_str("\\t"),
-                        '\u{8}' => o.push_str("\\b"),
-                        '\u{c}' => o.push_str("\\f"),
-                        c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
-                        c => o.push(c),
-                    }
+        let mut stack: Vec<JFrame<'_>> = Vec::with_capacity(J_MAX_DEPTH + 1);
+        let mut next = Some((self, lvl));
+        loop {
+            if let Some((v, l)) = next.take() {
+                if let Some(f) = v.open(o, l) {
+                    stack.push(f);
                 }
-                o.push('"');
             }
-            J::Raw(s) => o.push_str(s),
-            J::Arr(a) => {
-                if a.is_empty() {
-                    o.push_str("[]");
-                    return;
-                }
-                o.push_str("[\n");
-                for (i, v) in a.iter().enumerate() {
-                    o.push_str(&pad(lvl + 1));
-                    v.dump(o, lvl + 1);
-                    if i + 1 < a.len() {
-                        o.push(',');
-                    }
-                    o.push('\n');
-                }
-                o.push_str(&pad(lvl));
-                o.push(']');
+            match stack.last_mut() {
+                Some(top) => next = top.step(o),
+                None => break,
             }
-            J::Obj(m) => {
-                if m.is_empty() {
-                    o.push_str("{}");
-                    return;
-                }
-                o.push_str("{\n");
-                for (i, (k, v)) in m.iter().enumerate() {
-                    o.push_str(&pad(lvl + 1));
-                    J::Str(k.clone()).dump(o, 0);
-                    o.push_str(": ");
-                    v.dump(o, lvl + 1);
-                    if i + 1 < m.len() {
-                        o.push(',');
-                    }
-                    o.push('\n');
-                }
-                o.push_str(&pad(lvl));
-                o.push('}');
+            if next.is_none() {
+                stack.pop();
             }
         }
     }
+    /// Write a scalar or an empty container in full, or the opening of a non-empty one
+    /// (returned as a frame whose children are still to write).
+    fn open(&self, o: &mut String, lvl: usize) -> Option<JFrame<'_>> {
+        let (kids, open) = match self {
+            J::Str(s) => {
+                dump_str(o, s);
+                return None;
+            }
+            J::Raw(s) => {
+                o.push_str(s);
+                return None;
+            }
+            J::Arr(a) if a.is_empty() => {
+                o.push_str("[]");
+                return None;
+            }
+            J::Obj(m) if m.is_empty() => {
+                o.push_str("{}");
+                return None;
+            }
+            J::Arr(a) => (JKids::Arr(a), "[\n"),
+            J::Obj(m) => (JKids::Obj(m), "{\n"),
+        };
+        o.push_str(open);
+        Some(JFrame { kids, i: 0, lvl })
+    }
+}
+
+/// The children of a non-empty container being written by `J::dump`.
+enum JKids<'a> {
+    Arr(&'a [J]),
+    Obj(&'a [(String, J)]),
+}
+/// One open container on `J::dump`'s stack: its children, the next one to write, its level.
+struct JFrame<'a> {
+    kids: JKids<'a>,
+    i: usize,
+    lvl: usize,
+}
+impl<'a> JFrame<'a> {
+    /// Finish the previous child (`,` unless last, newline), then either write the next child's
+    /// indent and key and return it, or close the container and return `None`.
+    fn step(&mut self, o: &mut String) -> Option<(&'a J, usize)> {
+        let n = match self.kids {
+            JKids::Arr(a) => a.len(),
+            JKids::Obj(m) => m.len(),
+        };
+        if self.i > 0 {
+            if self.i < n {
+                o.push(',');
+            }
+            o.push('\n');
+        }
+        if self.i == n {
+            o.push_str(&" ".repeat(self.lvl));
+            o.push(if matches!(self.kids, JKids::Arr(_)) {
+                ']'
+            } else {
+                '}'
+            });
+            return None;
+        }
+        o.push_str(&" ".repeat(self.lvl + 1));
+        let v = match self.kids {
+            JKids::Arr(a) => &a[self.i],
+            JKids::Obj(m) => {
+                dump_str(o, &m[self.i].0);
+                o.push_str(": ");
+                &m[self.i].1
+            }
+        };
+        self.i += 1;
+        Some((v, self.lvl + 1))
+    }
+}
+/// A JSON string with Python `json.dumps(ensure_ascii=False)` escaping.
+fn dump_str(o: &mut String, s: &str) {
+    o.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => o.push_str("\\\""),
+            '\\' => o.push_str("\\\\"),
+            '\n' => o.push_str("\\n"),
+            '\r' => o.push_str("\\r"),
+            '\t' => o.push_str("\\t"),
+            '\u{8}' => o.push_str("\\b"),
+            '\u{c}' => o.push_str("\\f"),
+            c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
+            c => o.push(c),
+        }
+    }
+    o.push('"');
 }
 
 /// Python `float` repr of a finite number with at most four decimals (the only kind the tokens produce).
@@ -2384,5 +2435,36 @@ mod tests {
             .with("b", J::s("x\"y"))
             .dump(&mut o, 0);
         assert_eq!(o, "{\n \"a\": [\n  1,\n  {}\n ],\n \"b\": \"x\\\"y\"\n}");
+    }
+    /// A tree whose deepest values sit `d + 1` levels down: alternating objects and arrays over
+    /// an array holding a raw value, an escaped string and both empty containers.
+    fn nest_j(d: usize) -> J {
+        let mut v = J::Arr(vec![
+            J::Raw("1".into()),
+            J::s("a\u{1}\"\\\n\t"),
+            J::obj(),
+            J::Arr(vec![]),
+        ]);
+        for i in 0..d {
+            v = if i % 2 == 0 {
+                J::obj().with("k", v).with("z", J::s("\u{e9}"))
+            } else {
+                J::Arr(vec![v, J::Raw("2".into())])
+            };
+        }
+        v
+    }
+    #[test]
+    fn json_dump_at_and_past_depth_limit_matches_recursive_layout() {
+        // Expected strings captured from the earlier recursive `dump` (release build; past the
+        // limit its debug build stopped on a debug_assert), so the explicit stack is byte-identical.
+        let at = "{\n \"k\": [\n  {\n   \"k\": [\n    {\n     \"k\": [\n      {\n       \"k\": [\n        1,\n        \"a\\u0001\\\"\\\\\\n\\t\",\n        {},\n        []\n       ],\n       \"z\": \"é\"\n      },\n      2\n     ],\n     \"z\": \"é\"\n    },\n    2\n   ],\n   \"z\": \"é\"\n  },\n  2\n ],\n \"z\": \"é\"\n}";
+        let past = "[\n {\n  \"k\": [\n   {\n    \"k\": [\n     {\n      \"k\": [\n       {\n        \"k\": [\n         1,\n         \"a\\u0001\\\"\\\\\\n\\t\",\n         {},\n         []\n        ],\n        \"z\": \"é\"\n       },\n       2\n      ],\n      \"z\": \"é\"\n     },\n     2\n    ],\n    \"z\": \"é\"\n   },\n   2\n  ],\n  \"z\": \"é\"\n },\n 2\n]";
+        let mut o = String::new();
+        nest_j(J_MAX_DEPTH - 1).dump(&mut o, 0);
+        assert_eq!(o, at);
+        let mut o = String::new();
+        nest_j(J_MAX_DEPTH).dump(&mut o, 0);
+        assert_eq!(o, past);
     }
 }
