@@ -42,7 +42,7 @@ impl Rng {
 }
 
 /// Limits small enough that no mutant can allocate much.
-fn tight() -> Limits {
+pub(crate) fn tight() -> Limits {
     Limits::default()
         .with_max_file_bytes(1 << 20)
         .with_max_entry_bytes(1 << 20)
@@ -193,6 +193,7 @@ fn exercise(kind: &str, data: &[u8]) {
         "deflate" => round_trip(data, &limits),
         "html" => crate::fuzz_html::exercise(data),
         "formula" => crate::fuzz_formula::exercise(data),
+        "pdf" => crate::fuzz_pdf::exercise(data),
         "png" => {
             if let Ok(img) = decode_png(data, &limits) {
                 let _ = img.to_rgba8(&limits);
@@ -202,6 +203,17 @@ fn exercise(kind: &str, data: &[u8]) {
         _ => {
             let _ = parse_jpeg_header(data, &limits);
         }
+    }
+}
+
+/// Now and then, repair a mutant's checksums so it reaches the parser behind them: PNG chunk
+/// CRCs, the PDF trailer `/ID`.
+fn repair(kind: &str, mutant: &mut [u8], rng: &mut Rng) {
+    if kind == "png" && rng.below(2) == 0 {
+        repair_png_crcs(mutant);
+    }
+    if kind == "pdf" && rng.below(2) == 0 {
+        crate::fuzz_pdf::repair_id(mutant);
     }
 }
 
@@ -248,9 +260,7 @@ pub(crate) fn run(root: &Path, args: &[String]) -> Res<Verdict> {
         let mut rng = Rng(seed.wrapping_add(u64::try_from(bytes.len()).unwrap_or(0)) | 1);
         for i in 0..iters {
             let mut mutant = mutate(&bytes, &mut rng);
-            if kind == "png" && rng.below(2) == 0 {
-                repair_png_crcs(&mut mutant);
-            }
+            repair(kind, &mut mutant, &mut rng);
             if kind == "deflate" && i % 40 == 39 {
                 let size = GROWN
                     .get(

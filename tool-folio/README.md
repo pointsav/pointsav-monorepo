@@ -15,7 +15,7 @@ Working, version 0.1.0 for every crate; breaking changes to the IR are possible 
 | CSV | `tool-folio-csv` | Tables |
 | Formula check | `tool-folio-calc` | Exact decimal evaluator and cached-value verifier for sheet formulas |
 
-The facade crate at the root (`src/lib.rs`) is still a skeleton; call the output crates directly. Not yet available: an embedded sans face, per-part page totals, PDF merge, charts. Word itself has not been available to verify DOCX output; LibreOffice and python-docx open it. PDF/A and PDF/UA validators have not been run.
+The facade crate at the root (`src/lib.rs`) is `render(&Document, Target) -> Result<Artifact>` over the five output crates (one dependency; the output crates can still be called directly). It is on the cluster branch and ships with batch 4; `CONSUMING.md` gives the offline pinned-checkout recipe. Not yet available: an embedded sans face, per-part page totals, PDF merge, charts. Word itself has not been available to verify DOCX output; LibreOffice and python-docx open it. PDF/A and PDF/UA validators have not been run.
 
 ## Using it
 

@@ -26,6 +26,22 @@ fn margins_line(o: &mut String, p: &crate::tree::Page) {
     }
 }
 
+/// The edge band of a page, only when it has one.
+fn band_line(o: &mut String, p: &crate::tree::Page) {
+    if let Some(b) = &p.edge_band {
+        writeln!(
+            o,
+            "  edge_band x={} y={} w={} h={} fill={}",
+            b.x().raw(),
+            b.y().raw(),
+            b.w().raw(),
+            b.h().raw(),
+            ink(b.ink())
+        )
+        .ok();
+    }
+}
+
 /// Render a page tree as canonical text. Lengths are raw EMU.
 #[must_use]
 pub fn dump(tree: &PageTree) -> String {
@@ -52,6 +68,7 @@ pub fn dump(tree: &PageTree) -> String {
         )
         .ok();
         margins_line(&mut o, p);
+        band_line(&mut o, p);
         p.items.iter().for_each(|it| item(&mut o, it));
         p.links.iter().for_each(|l| link(&mut o, l));
     }

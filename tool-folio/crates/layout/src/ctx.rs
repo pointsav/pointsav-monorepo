@@ -38,6 +38,16 @@ impl Default for Options {
 /// share a key). The key only selects a cache entry; it never reaches the output.
 pub(crate) type ImageInfos = RefCell<BTreeMap<(usize, usize), ImageInfo>>;
 
+/// What one pass found that fields of the next pass show: the page count of each part and the page
+/// label of each named anchor. Empty until a pass has used a part-total field or a page reference.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Found {
+    /// Pages of each part, by part index.
+    pub(crate) part_pages: Vec<u32>,
+    /// The page label of the page each body anchor is on.
+    pub(crate) anchors: BTreeMap<String, u32>,
+}
+
 /// Everything one layout pass reads, plus the counters it updates.
 pub(crate) struct Ctx<'a> {
     pub(crate) fonts: &'a Fonts<'a>,
@@ -49,7 +59,14 @@ pub(crate) struct Ctx<'a> {
     pub(crate) toc: &'a [TocEntry],
     /// The document has a table of contents, so headings get named destinations.
     pub(crate) toc_on: bool,
+    /// The part of each section (by section index): a part starts at the first section and at
+    /// every section that restarts its page numbers.
+    pub(crate) parts: &'a [usize],
+    /// Part totals and anchor pages as the previous pass found them.
+    pub(crate) found: &'a Found,
     used_num_pages: Cell<bool>,
+    used_found: Cell<bool>,
+    missing_ref: Cell<bool>,
     used_page_field: Cell<bool>,
     substituted: Cell<usize>,
     fallbacks: Cell<usize>,
@@ -73,6 +90,7 @@ impl<'a> Ctx<'a> {
         opts: &'a Options,
         (num_pages, toc, toc_on): (u32, &'a [TocEntry], bool),
         image_infos: &'a ImageInfos,
+        (parts, found): (&'a [usize], &'a Found),
     ) -> Self {
         Self {
             fonts,
@@ -81,7 +99,11 @@ impl<'a> Ctx<'a> {
             num_pages,
             toc,
             toc_on,
+            parts,
+            found,
             used_num_pages: Cell::new(false),
+            used_found: Cell::new(false),
+            missing_ref: Cell::new(false),
             used_page_field: Cell::new(false),
             substituted: Cell::new(0),
             fallbacks: Cell::new(0),
@@ -101,6 +123,38 @@ impl<'a> Ctx<'a> {
 
     pub(crate) fn used_num_pages(&self) -> bool {
         self.used_num_pages.get()
+    }
+
+    /// The page count of the part that section `section` belongs to, as the previous pass found it
+    /// (1 before any pass has counted).
+    pub(crate) fn part_pages(&self, section: usize) -> u32 {
+        self.used_found.set(true);
+        self.parts
+            .get(section)
+            .and_then(|p| self.found.part_pages.get(*p))
+            .copied()
+            .unwrap_or(1)
+    }
+
+    /// The page label of the anchor `name` as the previous pass found it; `None` (and noted) when
+    /// that pass did not place it.
+    pub(crate) fn anchor_page(&self, name: &str) -> Option<u32> {
+        self.used_found.set(true);
+        let label = self.found.anchors.get(name).copied();
+        if label.is_none() {
+            self.missing_ref.set(true);
+        }
+        label
+    }
+
+    /// A part-total field or a page reference was laid out in this pass.
+    pub(crate) fn used_found(&self) -> bool {
+        self.used_found.get()
+    }
+
+    /// A page reference named an anchor the previous pass did not place.
+    pub(crate) fn missing_ref(&self) -> bool {
+        self.missing_ref.get()
     }
 
     pub(crate) fn mark_page_field(&self) {

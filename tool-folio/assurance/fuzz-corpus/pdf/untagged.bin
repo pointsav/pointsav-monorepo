@@ -1,0 +1,110 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /Names << /Dests 10 0 R >> /Lang (en) /Outlines 11 0 R /PageMode /UseOutlines >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R ] /Count 1 >>
+endobj
+3 0 obj
+<< /Title (Synthetic tab B) /Author (Synthetic Author) /Creator (tool-folio) /Producer (tool-folio-pdf) /CreationDate (D:20260102000000Z) >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 7 0 R /Annots [8 0 R 9 0 R ] >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+7 0 obj
+<<  /Length 399 >>
+stream
+0 g
+BT
+/F2 24 Tf
+30 349.468 Td
+(Tab B) Tj
+ET
+BT
+/F1 11 Tf
+30 325.79 Td
+(See the ) Tj
+ET
+0.02 0.388 0.757 rg
+BT
+/F1 11 Tf
+70.975 325.79 Td
+(note) Tj
+ET
+0 g
+BT
+/F1 11 Tf
+92.381 325.79 Td
+( or ) Tj
+ET
+0.02 0.388 0.757 rg
+BT
+/F1 11 Tf
+108.276 325.79 Td
+(the site) Tj
+ET
+0 g
+BT
+/F1 11 Tf
+143.74 325.79 Td
+(.) Tj
+ET
+BT
+/F2 20 Tf
+30 286.89 Td
+(Note B) Tj
+ET
+BT
+/F1 11 Tf
+30 264.59 Td
+(Closing text.) Tj
+ET
+
+endstream
+endobj
+8 0 obj
+<< /Type /Annot /Subtype /Link /Rect [70.975 323.513 92.381 333.688] /Border [0 0 0] /A << /S /GoTo /D (note) >> >>
+endobj
+9 0 obj
+<< /Type /Annot /Subtype /Link /Rect [108.276 323.513 143.74 333.688] /Border [0 0 0] /A << /S /URI /URI (https://example.org/synthetic) >> >>
+endobj
+10 0 obj
+<< /Names [(note) [4 0 R /XYZ 30 304 null] ] >>
+endobj
+11 0 obj
+<< /Type /Outlines /First 12 0 R /Last 12 0 R /Count 2 >>
+endobj
+12 0 obj
+<< /Title (Tab B) /Parent 11 0 R /First 13 0 R /Last 13 0 R /Count 1 /Dest [4 0 R /XYZ 30 366.7 null] >>
+endobj
+13 0 obj
+<< /Title (Note B) /Parent 12 0 R /Dest [4 0 R /XYZ 30 301.25 null] >>
+endobj
+xref
+0 14
+0000000000 65535 f 
+0000000015 00000 n 
+0000000142 00000 n 
+0000000200 00000 n 
+0000000356 00000 n 
+0000000515 00000 n 
+0000000612 00000 n 
+0000000714 00000 n 
+0000001165 00000 n 
+0000001296 00000 n 
+0000001454 00000 n 
+0000001518 00000 n 
+0000001592 00000 n 
+0000001713 00000 n 
+trailer
+<< /Size 14 /Root 1 0 R /Info 3 0 R /ID [<288F23EBC7B9CFE9020F5CAB30E73507> <288F23EBC7B9CFE9020F5CAB30E73507>] >>
+startxref
+1800
+%%EOF

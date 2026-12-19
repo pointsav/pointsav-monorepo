@@ -81,3 +81,28 @@ pub(crate) fn family_rust_files(root: &Path) -> Res<Vec<PathBuf>> {
     files.retain(|p| p.extension().is_some_and(|e| e == "rs"));
     Ok(files)
 }
+
+/// A unique scratch family root for tests, removed when dropped.
+#[cfg(test)]
+pub(crate) struct TempRoot(pub(crate) PathBuf);
+
+#[cfg(test)]
+impl TempRoot {
+    /// A new empty directory under the system temp dir, named by `tag`, the process and a counter.
+    pub(crate) fn new(tag: &str) -> Self {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static COUNT: AtomicUsize = AtomicUsize::new(0);
+        let n = COUNT.fetch_add(1, Ordering::Relaxed);
+        let dir =
+            std::env::temp_dir().join(format!("folio-xtask-{tag}-{}-{n}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+}
+
+#[cfg(test)]
+impl Drop for TempRoot {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}

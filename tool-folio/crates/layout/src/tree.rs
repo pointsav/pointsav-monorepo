@@ -363,6 +363,10 @@ pub struct Page {
     pub items: Vec<Item>,
     /// Link annotations.
     pub links: Vec<LinkAnnot>,
+    /// The coloured band on the page edge (a printed tab edge, `Section::edge_band`) resolved to
+    /// this page: the side chosen for its position in the file, in page coordinates. Not an item:
+    /// it is a pure drawing outside the logical structure, painted under everything else.
+    pub edge_band: Option<tool_folio_draw::FillRect>,
 }
 
 impl Page {

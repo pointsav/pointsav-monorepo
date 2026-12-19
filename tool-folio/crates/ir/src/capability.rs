@@ -55,7 +55,7 @@ pub enum Feature {
     ImagePng,
     /// JPEG images.
     ImageJpeg,
-    /// Page and total-page fields.
+    /// Page, total-page and part-total fields and page references.
     PageFields,
     /// Table of contents field.
     Toc,
@@ -100,6 +100,8 @@ pub enum Feature {
     DateCell,
     /// A sheet's print setup (`Sheet::print`).
     PrintSetup,
+    /// A coloured band on the page edge (`Section::edge_band`, a printed tab edge).
+    EdgeBand,
 }
 
 /// Support for `(feature, target)`, in the order Pdf, Docx, Html, Xlsx, Csv.
@@ -152,7 +154,11 @@ fn cell(f: Feature) -> [Support; 5] {
         | Feature::Spacer
         | Feature::FontFamily
         | Feature::ParaBox => format_cell(f),
-        Feature::Rule | Feature::Slots | Feature::FirstPage | Feature::Blank => chrome_cell(f),
+        Feature::Rule
+        | Feature::Slots
+        | Feature::FirstPage
+        | Feature::Blank
+        | Feature::EdgeBand => chrome_cell(f),
         Feature::SideMargins => [N, N, N, flow_only, flow_only],
         Feature::DateCell | Feature::PrintSetup => sheet_cell(f),
     }
@@ -200,6 +206,13 @@ fn chrome_cell(f: Feature) -> [Support; 5] {
             N,
             D("a blank is an empty cell in a sheet"),
             D("a blank is an empty field in CSV"),
+        ],
+        Feature::EdgeBand => [
+            N,
+            D("the coloured page-edge band is not written to DOCX"),
+            D("HTML has no pages: the coloured page-edge band is not written"),
+            flow_only,
+            flow_only,
         ],
         _ => [R("not a page-chrome feature"); 5],
     }
@@ -278,6 +291,9 @@ pub fn features(doc: &Document) -> Vec<Feature> {
             }
             if sections.iter().any(|s| s.margins.is_some()) {
                 add(Feature::SideMargins);
+            }
+            if sections.iter().any(|s| s.edge_band.is_some()) {
+                add(Feature::EdgeBand);
             }
             for b in sections.iter().flat_map(|s| {
                 s.blocks
@@ -405,7 +421,7 @@ fn table_features(t: &crate::model::Table, add: &mut impl FnMut(Feature)) {
 
 fn field_feature(k: FieldKind) -> Feature {
     match k {
-        FieldKind::Page | FieldKind::NumPages => Feature::PageFields,
+        FieldKind::Page | FieldKind::NumPages | FieldKind::PartPages => Feature::PageFields,
         FieldKind::Toc => Feature::Toc,
     }
 }
@@ -416,6 +432,7 @@ fn inline_features(inlines: &[Inline], add: &mut impl FnMut(Feature)) {
         match i {
             Inline::Link { .. } | Inline::Anchor(_) => add(Feature::Links),
             Inline::FieldRef(k) => add(field_feature(*k)),
+            Inline::PageRef(_) => add(Feature::PageFields),
             Inline::Blank(_) => add(Feature::Blank),
             Inline::Text(_) | Inline::Run { .. } | Inline::Highlight(_) => {}
         }
@@ -436,5 +453,43 @@ pub fn check_target(doc: &Document, target: Target) -> Result<Vec<&'static str>>
             Support::Rejected(why) => return Err(FolioError::Unsupported(why)),
         }
     }
+    if target == Target::Docx && part_total_spans_sections(doc) {
+        notes.push(PART_SECTIONS_NOTE);
+    }
     Ok(notes)
+}
+
+/// The DOCX loss note for a part total in a part of several sections.
+const PART_SECTIONS_NOTE: &str = "Word counts SECTIONPAGES per section: a part of several sections shows each section's own page count, not the part's";
+
+/// Whether the document has a part total (`PartPages`) and a part made of more than one section
+/// (a section that does not start a part joins the one before it), which DOCX cannot count as the
+/// layout does.
+fn part_total_spans_sections(doc: &Document) -> bool {
+    fn field(i: &Inline) -> bool {
+        matches!(i, Inline::FieldRef(FieldKind::PartPages))
+    }
+    fn blocks(bs: &[Block]) -> bool {
+        bs.iter().any(|b| match b {
+            Block::Field(k) => *k == FieldKind::PartPages,
+            Block::Para(p) => p.inlines.iter().any(field),
+            Block::Heading(h) => h.inlines.iter().any(field),
+            Block::List(l) => l.items.iter().any(|i| i.iter().any(field)),
+            Block::Slots(sl) => [&sl.left, &sl.centre, &sl.right]
+                .iter()
+                .any(|slot| slot.iter().any(field)),
+            _ => false,
+        })
+    }
+    let Body::Flow(sections) = &doc.body else {
+        return false;
+    };
+    let used = sections.iter().any(|s| {
+        blocks(&s.blocks)
+            || blocks(&s.header)
+            || blocks(&s.footer)
+            || blocks(&s.first_header)
+            || s.first_footer.as_deref().is_some_and(blocks)
+    });
+    used && sections.iter().skip(1).any(|s| !s.starts_part())
 }

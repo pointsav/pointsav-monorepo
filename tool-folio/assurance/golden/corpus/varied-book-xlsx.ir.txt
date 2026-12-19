@@ -1,0 +1,9 @@
+document title="Varied workbook" author="Synthetic" date=2026-01-01 lang=en
+  sheet name="Styled" columns=3 freeze_rows=1 freeze_cols=1 widths=[20, 14, 12] landscape_fit_width=false
+    print PrintSetup { orientation: Some(Landscape), fit: Some(FitToPages { width: 1, height: 1 }), area: Some(Range { row: 0, col: 0, rows: 3, cols: 3 }), title_rows: Some(RowSpan { first: 0, count: 1 }), centre_horizontally: true, margins: Some(PageMargins { left: 700, right: 700, top: 750, bottom: 750, header: 300, footer: 300 }), paper: Some(A4) }
+    row split=true role=banner | text "Item" span=1 role="" | text "Note" span=1 role="" | text "Amount" span=1 role=""
+    row split=true | text "=sum" span=1 role="" | blank 508000 span=1 role="" | num 10.50 span=1 role=""
+    row split=true role=total | text "Total" span=1 role="" | empty span=1 role="" | num 10.50 span=1 role=""
+  sheet name="Notes" columns=2 freeze_rows=0 freeze_cols=0 widths=[] landscape_fit_width=false
+    row split=true | text "=cmd" span=1 role="" | num 7 span=1 role=""
+    row split=true | text "a,b;c" span=1 role="" | empty span=1 role=""

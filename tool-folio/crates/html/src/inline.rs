@@ -10,13 +10,19 @@ use tool_folio_core::Result;
 use tool_folio_ir::Inline;
 
 /// Write `items` into `out`. A page-number field has no meaning where there are no pages and a
-/// table-of-contents field inside a paragraph has no place: both write nothing.
+/// table-of-contents field inside a paragraph has no place: both write nothing. A page reference
+/// writes nothing either, and the plain text just before it loses its trailing white space, so a
+/// lead-in such as `Tab 3 page ` does not end on a dangling space (the words stay: HTML has no
+/// page numbers to put after them).
 ///
 /// # Errors
 /// `Invalid` for a link target outside the allow-list, `Limit` for output over the cap.
 pub(crate) fn inlines(cx: &mut Cx<'_>, out: &mut Out, items: &[Inline]) -> Result<()> {
-    for item in items {
-        one(cx, out, item)?;
+    for (i, item) in items.iter().enumerate() {
+        match (item, items.get(i.saturating_add(1))) {
+            (Inline::Text(t), Some(Inline::PageRef(_))) => out.put(&esc(t.trim_end()))?,
+            _ => one(cx, out, item)?,
+        }
     }
     Ok(())
 }
@@ -39,7 +45,7 @@ fn one(cx: &mut Cx<'_>, out: &mut Out, item: &Inline) -> Result<()> {
             out.put(&format!("<a id=\"{}\"></a>", esc(&id)))
         }
         Inline::Highlight(t) => out.put(&format!("<mark>{}</mark>", esc(t))),
-        Inline::FieldRef(_) => Ok(()),
+        Inline::FieldRef(_) | Inline::PageRef(_) => Ok(()),
         Inline::Blank(w) => blank(cx, out, *w),
     }
 }

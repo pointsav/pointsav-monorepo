@@ -1,0 +1,12 @@
+document title="Ledger" author="Synthetic" date=2026-01-01 lang=en
+  sheet name="Ledger" columns=5 freeze_rows=1 freeze_cols=0 widths=[18, 12, 12, 8, 12] landscape_fit_width=false
+    formula row=4 col=2 "SUM(C2:C4)"
+    formula row=4 col=4 "SUM(E2:E4)"
+    row split=true | text "Item" span=1 role="" | text "Date" span=1 role="" | text "Amount" span=1 role="" | text "Paid" span=1 role="" | text "Copy" span=1 role=""
+    row split=true | text "Rent, \"fixed\"" span=1 role="" | date 2026-01-31 span=1 role="" | num 1200.50 span=1 role="" | bool true span=1 role="" | num 1200.50 span=1 role=""
+    row split=true | text "Utilities" span=1 role="" | date 2026-02-28 span=1 role="" | num -84.25 span=1 role="" | bool false span=1 role="" | num -84.25 span=1 role=""
+    row split=true | text "Supplies" span=1 role="" | date 2026-03-31 span=1 role="" | num 0.75 span=1 role="" | bool true span=1 role="" | num 0.75 span=1 role=""
+    row split=true | text "Total" span=1 role="" | empty span=1 role="" | num 1117.00 span=1 role="" | empty span=1 role="" | num 1117.00 span=1 role=""
+  sheet name="Notes" columns=2 freeze_rows=0 freeze_cols=0 widths=[] landscape_fit_width=false
+    row split=true | text "=cmd" span=1 role="" | num 7 span=1 role=""
+    row split=true | text "a,b;c" span=1 role="" | empty span=1 role=""

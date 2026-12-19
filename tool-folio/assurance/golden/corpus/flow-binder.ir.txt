@@ -1,0 +1,38 @@
+document title="Binder" author="Synthetic" date=2026-01-01 lang=en
+  section width=3810000 height=3302000 margin=609600
+    footer
+    slots role="" left=[t"Contents"] centre=[] right=[]
+    para role="" [t"Tab 1 closing, page " pageref"t1"]
+    para role="" [t"Tab 2 closing, page " pageref"t2"]
+  section width=3810000 height=3302000 margin=609600
+    edge_band side=Outer width=152400 top=508000 height=1143000 ink=rgb:0,90,160
+    different_first_page
+    restart_page_numbers
+    header
+    slots role="" left=[t"Example Co"] centre=[] right=[t"Synthetic"]
+    rule Light
+    footer
+    rule Light
+    slots role="" left=[t"Tab 1"] centre=[] right=[t"Page " field:page t" of " field:partpages]
+    first_header
+    slots role="" left=[t"First page"] centre=[] right=[]
+    para role="notice" [t"Tab 1 sheet 1"]
+    break Page
+    para role="notice" [t"Tab 1 sheet 2" anchor"t1"]
+  section width=3810000 height=3302000 margin=609600
+    edge_band side=Outer width=152400 top=508000 height=1143000 ink=rgb:0,90,160
+    different_first_page
+    restart_page_numbers
+    header
+    slots role="" left=[t"Example Co"] centre=[] right=[t"Synthetic"]
+    rule Light
+    footer
+    rule Light
+    slots role="" left=[t"Tab 2"] centre=[] right=[t"Page " field:page t" of " field:partpages]
+    first_header
+    slots role="" left=[t"First page"] centre=[] right=[]
+    para role="notice" [t"Tab 2 sheet 1"]
+    break Page
+    para role="notice" [t"Tab 2 sheet 2"]
+    break Page
+    para role="notice" [t"Tab 2 sheet 3" anchor"t2"]

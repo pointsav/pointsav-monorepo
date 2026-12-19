@@ -1,0 +1,328 @@
+pagetree pages=4 substituted=0
+page 0 section=0 label=1 size=5334000x7556500 margin=609600
+  0.0.0.0 Heading1 x=609600 y=6686144 text font=Bold size=304800 w=2150973 asc=218846 desc=63094 ink=gray(0) "A long register"
+  0.0.1.0 Paragraph x=609600 y=6385427 text font=Regular size=139700 w=3929479 asc=100305 desc=28918 ink=gray(0) hung "alpha beta gamma delta epsilon zeta eta theta iota kappa alpha"
+  0.0.1.0 Paragraph x=609600 y=6217787 text font=Regular size=139700 w=3859630 asc=100305 desc=28918 ink=gray(0) hung "beta gamma delta epsilon zeta eta theta iota kappa alpha beta"
+  0.0.1.0 Paragraph x=609600 y=6050147 text font=Regular size=139700 w=4053533 asc=100305 desc=28918 ink=gray(0) hung "gamma delta epsilon zeta eta theta iota kappa alpha beta gamma"
+  0.0.1.0 Paragraph x=609600 y=5882507 text font=Regular size=139700 w=3890643 asc=100305 desc=28918 ink=gray(0) hung "delta epsilon zeta eta theta iota kappa alpha beta gamma delta"
+  0.0.1.0 Paragraph x=609600 y=5714867 text font=Regular size=139700 w=4030342 asc=100305 desc=28918 ink=gray(0) hung "epsilon zeta eta theta iota kappa alpha beta gamma delta epsilon"
+  0.0.1.0 Paragraph x=609600 y=5547227 text font=Regular size=139700 w=4084827 asc=100305 desc=28918 ink=gray(0) hung "zeta eta theta iota kappa alpha beta gamma delta epsilon zeta eta"
+  0.0.1.0 Paragraph x=609600 y=5379587 text font=Regular size=139700 w=3898467 asc=100305 desc=28918 ink=gray(0) hung "theta iota kappa alpha beta gamma delta epsilon zeta eta theta"
+  0.0.1.0 Paragraph x=609600 y=5211947 text font=Regular size=139700 w=3812970 asc=100305 desc=28918 ink=gray(0) hung "iota kappa alpha beta gamma delta epsilon zeta eta theta iota"
+  0.0.1.0 Paragraph x=609600 y=5044307 text font=Regular size=139700 w=3968316 asc=100305 desc=28918 ink=gray(0) hung "kappa alpha beta gamma delta epsilon zeta eta theta iota kappa"
+  0.0.1.0 Paragraph x=609600 y=4876667 text font=Regular size=139700 w=3929479 asc=100305 desc=28918 ink=gray(0) hung "alpha beta gamma delta epsilon zeta eta theta iota kappa alpha"
+  0.0.1.0 Paragraph x=609600 y=4709027 text font=Regular size=139700 w=3168395 asc=100305 desc=28918 ink=gray(0) hung "beta gamma delta epsilon zeta eta theta iota kappa"
+  0.0.2.0.0 Artifact x=612775 y=4344035 rect w=2051050 h=237490 fill=gray(230) stroke=gray(128)@6350
+  0.0.2.0.0 TableCell x=647700 y=4427087 text font=Bold size=139700 w=287224 asc=100305 desc=28918 ink=gray(0) "Line"
+  0.0.2.0.1 Artifact x=2670175 y=4344035 rect w=2051050 h=237490 fill=gray(230) stroke=gray(128)@6350
+  0.0.2.0.1 TableCell x=2705100 y=4427087 text font=Bold size=139700 w=527647 asc=100305 desc=28918 ink=gray(0) "Amount"
+  0.0.2.1.0 Artifact x=612775 y=4100195 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.1.0 TableCell x=647700 y=4183247 text font=Regular size=139700 w=683272 asc=100305 desc=28918 ink=gray(0) "Line item 0"
+  0.0.2.1.1 Artifact x=2670175 y=4100195 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.1.1 TableCell x=4414444 y=4183247 text font=Regular size=139700 w=271856 asc=100305 desc=28918 ink=gray(0) "0.25"
+  0.0.2.2.0 Artifact x=612775 y=3856355 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.2.0 TableCell x=647700 y=3939407 text font=Regular size=139700 w=683272 asc=100305 desc=28918 ink=gray(0) "Line item 1"
+  0.0.2.2.1 Artifact x=2670175 y=3856355 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.2.1 TableCell x=4414444 y=3939407 text font=Regular size=139700 w=271856 asc=100305 desc=28918 ink=gray(0) "1.25"
+  0.0.2.3.0 Artifact x=612775 y=3612515 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.3.0 TableCell x=647700 y=3695567 text font=Regular size=139700 w=683272 asc=100305 desc=28918 ink=gray(0) "Line item 2"
+  0.0.2.3.1 Artifact x=2670175 y=3612515 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.3.1 TableCell x=4414444 y=3695567 text font=Regular size=139700 w=271856 asc=100305 desc=28918 ink=gray(0) "2.25"
+  0.0.2.4.0 Artifact x=612775 y=3368675 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.4.0 TableCell x=647700 y=3451727 text font=Regular size=139700 w=683272 asc=100305 desc=28918 ink=gray(0) "Line item 3"
+  0.0.2.4.1 Artifact x=2670175 y=3368675 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.4.1 TableCell x=4414444 y=3451727 text font=Regular size=139700 w=271856 asc=100305 desc=28918 ink=gray(0) "3.25"
+  0.0.2.5.0 Artifact x=612775 y=3124835 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.5.0 TableCell x=647700 y=3207887 text font=Regular size=139700 w=683272 asc=100305 desc=28918 ink=gray(0) "Line item 4"
+  0.0.2.5.1 Artifact x=2670175 y=3124835 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.5.1 TableCell x=4414444 y=3207887 text font=Regular size=139700 w=271856 asc=100305 desc=28918 ink=gray(0) "4.25"
+  0.0.2.6.0 Artifact x=612775 y=2880995 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.6.0 TableCell x=647700 y=2964047 text font=Regular size=139700 w=683272 asc=100305 desc=28918 ink=gray(0) "Line item 5"
+  0.0.2.6.1 Artifact x=2670175 y=2880995 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.6.1 TableCell x=4414444 y=2964047 text font=Regular size=139700 w=271856 asc=100305 desc=28918 ink=gray(0) "5.25"
+  0.0.2.7.0 Artifact x=612775 y=2637155 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.7.0 TableCell x=647700 y=2720207 text font=Regular size=139700 w=683272 asc=100305 desc=28918 ink=gray(0) "Line item 6"
+  0.0.2.7.1 Artifact x=2670175 y=2637155 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.7.1 TableCell x=4414444 y=2720207 text font=Regular size=139700 w=271856 asc=100305 desc=28918 ink=gray(0) "6.25"
+  0.0.2.8.0 Artifact x=612775 y=2393315 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.8.0 TableCell x=647700 y=2476367 text font=Regular size=139700 w=683272 asc=100305 desc=28918 ink=gray(0) "Line item 7"
+  0.0.2.8.1 Artifact x=2670175 y=2393315 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.8.1 TableCell x=4414444 y=2476367 text font=Regular size=139700 w=271856 asc=100305 desc=28918 ink=gray(0) "7.25"
+  0.0.2.9.0 Artifact x=612775 y=2149475 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.9.0 TableCell x=647700 y=2232527 text font=Regular size=139700 w=683272 asc=100305 desc=28918 ink=gray(0) "Line item 8"
+  0.0.2.9.1 Artifact x=2670175 y=2149475 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.9.1 TableCell x=4414444 y=2232527 text font=Regular size=139700 w=271856 asc=100305 desc=28918 ink=gray(0) "8.25"
+  0.0.2.10.0 Artifact x=612775 y=1905635 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.10.0 TableCell x=647700 y=1988687 text font=Regular size=139700 w=683272 asc=100305 desc=28918 ink=gray(0) "Line item 9"
+  0.0.2.10.1 Artifact x=2670175 y=1905635 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.10.1 TableCell x=4414444 y=1988687 text font=Regular size=139700 w=271856 asc=100305 desc=28918 ink=gray(0) "9.25"
+  0.0.2.11.0 Artifact x=612775 y=1661795 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.11.0 TableCell x=647700 y=1744847 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 10"
+  0.0.2.11.1 Artifact x=2670175 y=1661795 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.11.1 TableCell x=4336771 y=1744847 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "10.25"
+  0.0.2.12.0 Artifact x=612775 y=1417955 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.12.0 TableCell x=647700 y=1501007 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 11"
+  0.0.2.12.1 Artifact x=2670175 y=1417955 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.12.1 TableCell x=4336771 y=1501007 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "11.25"
+  0.0.2.13.0 Artifact x=612775 y=1174115 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.13.0 TableCell x=647700 y=1257167 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 12"
+  0.0.2.13.1 Artifact x=2670175 y=1174115 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.13.1 TableCell x=4336771 y=1257167 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "12.25"
+  0.0.2.14.0 Artifact x=612775 y=930275 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.14.0 TableCell x=647700 y=1013327 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 13"
+  0.0.2.14.1 Artifact x=2670175 y=930275 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.14.1 TableCell x=4336771 y=1013327 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "13.25"
+  0.0.2.15.0 Artifact x=612775 y=686435 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.15.0 TableCell x=647700 y=769487 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 14"
+  0.0.2.15.1 Artifact x=2670175 y=686435 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.15.1 TableCell x=4336771 y=769487 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "14.25"
+page 1 section=0 label=2 size=5334000x7556500 margin=609600
+  0.0.2.0.0 Artifact repeated x=612775 y=6706235 rect w=2051050 h=237490 fill=gray(230) stroke=gray(128)@6350
+  0.0.2.0.0 TableCell repeated x=647700 y=6789287 text font=Bold size=139700 w=287224 asc=100305 desc=28918 ink=gray(0) "Line"
+  0.0.2.0.1 Artifact repeated x=2670175 y=6706235 rect w=2051050 h=237490 fill=gray(230) stroke=gray(128)@6350
+  0.0.2.0.1 TableCell repeated x=2705100 y=6789287 text font=Bold size=139700 w=527647 asc=100305 desc=28918 ink=gray(0) "Amount"
+  0.0.2.16.0 Artifact x=612775 y=6462395 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.16.0 TableCell x=647700 y=6545447 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 15"
+  0.0.2.16.1 Artifact x=2670175 y=6462395 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.16.1 TableCell x=4336771 y=6545447 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "15.25"
+  0.0.2.17.0 Artifact x=612775 y=6218555 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.17.0 TableCell x=647700 y=6301607 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 16"
+  0.0.2.17.1 Artifact x=2670175 y=6218555 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.17.1 TableCell x=4336771 y=6301607 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "16.25"
+  0.0.2.18.0 Artifact x=612775 y=5974715 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.18.0 TableCell x=647700 y=6057767 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 17"
+  0.0.2.18.1 Artifact x=2670175 y=5974715 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.18.1 TableCell x=4336771 y=6057767 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "17.25"
+  0.0.2.19.0 Artifact x=612775 y=5730875 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.19.0 TableCell x=647700 y=5813927 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 18"
+  0.0.2.19.1 Artifact x=2670175 y=5730875 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.19.1 TableCell x=4336771 y=5813927 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "18.25"
+  0.0.2.20.0 Artifact x=612775 y=5487035 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.20.0 TableCell x=647700 y=5570087 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 19"
+  0.0.2.20.1 Artifact x=2670175 y=5487035 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.20.1 TableCell x=4336771 y=5570087 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "19.25"
+  0.0.2.21.0 Artifact x=612775 y=5243195 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.21.0 TableCell x=647700 y=5326247 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 20"
+  0.0.2.21.1 Artifact x=2670175 y=5243195 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.21.1 TableCell x=4336771 y=5326247 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "20.25"
+  0.0.2.22.0 Artifact x=612775 y=4999355 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.22.0 TableCell x=647700 y=5082407 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 21"
+  0.0.2.22.1 Artifact x=2670175 y=4999355 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.22.1 TableCell x=4336771 y=5082407 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "21.25"
+  0.0.2.23.0 Artifact x=612775 y=4755515 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.23.0 TableCell x=647700 y=4838567 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 22"
+  0.0.2.23.1 Artifact x=2670175 y=4755515 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.23.1 TableCell x=4336771 y=4838567 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "22.25"
+  0.0.2.24.0 Artifact x=612775 y=4511675 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.24.0 TableCell x=647700 y=4594727 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 23"
+  0.0.2.24.1 Artifact x=2670175 y=4511675 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.24.1 TableCell x=4336771 y=4594727 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "23.25"
+  0.0.2.25.0 Artifact x=612775 y=4267835 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.25.0 TableCell x=647700 y=4350887 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 24"
+  0.0.2.25.1 Artifact x=2670175 y=4267835 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.25.1 TableCell x=4336771 y=4350887 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "24.25"
+  0.0.2.26.0 Artifact x=612775 y=4023995 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.26.0 TableCell x=647700 y=4107047 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 25"
+  0.0.2.26.1 Artifact x=2670175 y=4023995 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.26.1 TableCell x=4336771 y=4107047 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "25.25"
+  0.0.2.27.0 Artifact x=612775 y=3780155 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.27.0 TableCell x=647700 y=3863207 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 26"
+  0.0.2.27.1 Artifact x=2670175 y=3780155 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.27.1 TableCell x=4336771 y=3863207 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "26.25"
+  0.0.2.28.0 Artifact x=612775 y=3536315 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.28.0 TableCell x=647700 y=3619367 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 27"
+  0.0.2.28.1 Artifact x=2670175 y=3536315 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.28.1 TableCell x=4336771 y=3619367 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "27.25"
+  0.0.2.29.0 Artifact x=612775 y=3292475 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.29.0 TableCell x=647700 y=3375527 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 28"
+  0.0.2.29.1 Artifact x=2670175 y=3292475 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.29.1 TableCell x=4336771 y=3375527 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "28.25"
+  0.0.2.30.0 Artifact x=612775 y=3048635 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.30.0 TableCell x=647700 y=3131687 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 29"
+  0.0.2.30.1 Artifact x=2670175 y=3048635 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.30.1 TableCell x=4336771 y=3131687 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "29.25"
+  0.0.2.31.0 Artifact x=612775 y=2804795 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.31.0 TableCell x=647700 y=2887847 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 30"
+  0.0.2.31.1 Artifact x=2670175 y=2804795 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.31.1 TableCell x=4336771 y=2887847 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "30.25"
+  0.0.2.32.0 Artifact x=612775 y=2560955 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.32.0 TableCell x=647700 y=2644007 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 31"
+  0.0.2.32.1 Artifact x=2670175 y=2560955 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.32.1 TableCell x=4336771 y=2644007 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "31.25"
+  0.0.2.33.0 Artifact x=612775 y=2317115 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.33.0 TableCell x=647700 y=2400167 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 32"
+  0.0.2.33.1 Artifact x=2670175 y=2317115 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.33.1 TableCell x=4336771 y=2400167 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "32.25"
+  0.0.2.34.0 Artifact x=612775 y=2073275 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.34.0 TableCell x=647700 y=2156327 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 33"
+  0.0.2.34.1 Artifact x=2670175 y=2073275 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.34.1 TableCell x=4336771 y=2156327 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "33.25"
+  0.0.2.35.0 Artifact x=612775 y=1829435 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.35.0 TableCell x=647700 y=1912487 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 34"
+  0.0.2.35.1 Artifact x=2670175 y=1829435 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.35.1 TableCell x=4336771 y=1912487 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "34.25"
+  0.0.2.36.0 Artifact x=612775 y=1585595 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.36.0 TableCell x=647700 y=1668647 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 35"
+  0.0.2.36.1 Artifact x=2670175 y=1585595 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.36.1 TableCell x=4336771 y=1668647 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "35.25"
+  0.0.2.37.0 Artifact x=612775 y=1341755 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.37.0 TableCell x=647700 y=1424807 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 36"
+  0.0.2.37.1 Artifact x=2670175 y=1341755 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.37.1 TableCell x=4336771 y=1424807 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "36.25"
+  0.0.2.38.0 Artifact x=612775 y=1097915 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.38.0 TableCell x=647700 y=1180967 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 37"
+  0.0.2.38.1 Artifact x=2670175 y=1097915 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.38.1 TableCell x=4336771 y=1180967 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "37.25"
+  0.0.2.39.0 Artifact x=612775 y=854075 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.39.0 TableCell x=647700 y=937127 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 38"
+  0.0.2.39.1 Artifact x=2670175 y=854075 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.39.1 TableCell x=4336771 y=937127 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "38.25"
+page 2 section=0 label=3 size=5334000x7556500 margin=609600
+  0.0.2.0.0 Artifact repeated x=612775 y=6706235 rect w=2051050 h=237490 fill=gray(230) stroke=gray(128)@6350
+  0.0.2.0.0 TableCell repeated x=647700 y=6789287 text font=Bold size=139700 w=287224 asc=100305 desc=28918 ink=gray(0) "Line"
+  0.0.2.0.1 Artifact repeated x=2670175 y=6706235 rect w=2051050 h=237490 fill=gray(230) stroke=gray(128)@6350
+  0.0.2.0.1 TableCell repeated x=2705100 y=6789287 text font=Bold size=139700 w=527647 asc=100305 desc=28918 ink=gray(0) "Amount"
+  0.0.2.40.0 Artifact x=612775 y=6462395 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.40.0 TableCell x=647700 y=6545447 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 39"
+  0.0.2.40.1 Artifact x=2670175 y=6462395 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.40.1 TableCell x=4336771 y=6545447 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "39.25"
+  0.0.2.41.0 Artifact x=612775 y=6218555 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.41.0 TableCell x=647700 y=6301607 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 40"
+  0.0.2.41.1 Artifact x=2670175 y=6218555 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.41.1 TableCell x=4336771 y=6301607 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "40.25"
+  0.0.2.42.0 Artifact x=612775 y=5974715 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.42.0 TableCell x=647700 y=6057767 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 41"
+  0.0.2.42.1 Artifact x=2670175 y=5974715 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.42.1 TableCell x=4336771 y=6057767 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "41.25"
+  0.0.2.43.0 Artifact x=612775 y=5730875 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.43.0 TableCell x=647700 y=5813927 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 42"
+  0.0.2.43.1 Artifact x=2670175 y=5730875 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.43.1 TableCell x=4336771 y=5813927 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "42.25"
+  0.0.2.44.0 Artifact x=612775 y=5487035 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.44.0 TableCell x=647700 y=5570087 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 43"
+  0.0.2.44.1 Artifact x=2670175 y=5487035 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.44.1 TableCell x=4336771 y=5570087 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "43.25"
+  0.0.2.45.0 Artifact x=612775 y=5243195 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.45.0 TableCell x=647700 y=5326247 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 44"
+  0.0.2.45.1 Artifact x=2670175 y=5243195 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.45.1 TableCell x=4336771 y=5326247 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "44.25"
+  0.0.2.46.0 Artifact x=612775 y=4999355 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.46.0 TableCell x=647700 y=5082407 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 45"
+  0.0.2.46.1 Artifact x=2670175 y=4999355 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.46.1 TableCell x=4336771 y=5082407 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "45.25"
+  0.0.2.47.0 Artifact x=612775 y=4755515 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.47.0 TableCell x=647700 y=4838567 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 46"
+  0.0.2.47.1 Artifact x=2670175 y=4755515 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.47.1 TableCell x=4336771 y=4838567 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "46.25"
+  0.0.2.48.0 Artifact x=612775 y=4511675 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.48.0 TableCell x=647700 y=4594727 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 47"
+  0.0.2.48.1 Artifact x=2670175 y=4511675 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.48.1 TableCell x=4336771 y=4594727 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "47.25"
+  0.0.2.49.0 Artifact x=612775 y=4267835 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.49.0 TableCell x=647700 y=4350887 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 48"
+  0.0.2.49.1 Artifact x=2670175 y=4267835 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.49.1 TableCell x=4336771 y=4350887 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "48.25"
+  0.0.2.50.0 Artifact x=612775 y=4023995 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.50.0 TableCell x=647700 y=4107047 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 49"
+  0.0.2.50.1 Artifact x=2670175 y=4023995 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.50.1 TableCell x=4336771 y=4107047 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "49.25"
+  0.0.2.51.0 Artifact x=612775 y=3780155 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.51.0 TableCell x=647700 y=3863207 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 50"
+  0.0.2.51.1 Artifact x=2670175 y=3780155 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.51.1 TableCell x=4336771 y=3863207 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "50.25"
+  0.0.2.52.0 Artifact x=612775 y=3536315 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.52.0 TableCell x=647700 y=3619367 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 51"
+  0.0.2.52.1 Artifact x=2670175 y=3536315 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.52.1 TableCell x=4336771 y=3619367 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "51.25"
+  0.0.2.53.0 Artifact x=612775 y=3292475 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.53.0 TableCell x=647700 y=3375527 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 52"
+  0.0.2.53.1 Artifact x=2670175 y=3292475 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.53.1 TableCell x=4336771 y=3375527 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "52.25"
+  0.0.2.54.0 Artifact x=612775 y=3048635 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.54.0 TableCell x=647700 y=3131687 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 53"
+  0.0.2.54.1 Artifact x=2670175 y=3048635 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.54.1 TableCell x=4336771 y=3131687 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "53.25"
+  0.0.2.55.0 Artifact x=612775 y=2804795 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.55.0 TableCell x=647700 y=2887847 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 54"
+  0.0.2.55.1 Artifact x=2670175 y=2804795 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.55.1 TableCell x=4336771 y=2887847 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "54.25"
+  0.0.2.56.0 Artifact x=612775 y=2560955 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.56.0 TableCell x=647700 y=2644007 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 55"
+  0.0.2.56.1 Artifact x=2670175 y=2560955 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.56.1 TableCell x=4336771 y=2644007 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "55.25"
+  0.0.2.57.0 Artifact x=612775 y=2317115 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.57.0 TableCell x=647700 y=2400167 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 56"
+  0.0.2.57.1 Artifact x=2670175 y=2317115 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.57.1 TableCell x=4336771 y=2400167 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "56.25"
+  0.0.2.58.0 Artifact x=612775 y=2073275 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.58.0 TableCell x=647700 y=2156327 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 57"
+  0.0.2.58.1 Artifact x=2670175 y=2073275 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.58.1 TableCell x=4336771 y=2156327 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "57.25"
+  0.0.2.59.0 Artifact x=612775 y=1829435 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.59.0 TableCell x=647700 y=1912487 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 58"
+  0.0.2.59.1 Artifact x=2670175 y=1829435 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.59.1 TableCell x=4336771 y=1912487 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "58.25"
+  0.0.2.60.0 Artifact x=612775 y=1585595 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.60.0 TableCell x=647700 y=1668647 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 59"
+  0.0.2.60.1 Artifact x=2670175 y=1585595 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.60.1 TableCell x=4336771 y=1668647 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "59.25"
+  0.0.2.61.0 Artifact x=612775 y=1341755 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.61.0 TableCell x=647700 y=1424807 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 60"
+  0.0.2.61.1 Artifact x=2670175 y=1341755 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.61.1 TableCell x=4336771 y=1424807 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "60.25"
+  0.0.2.62.0 Artifact x=612775 y=1097915 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.62.0 TableCell x=647700 y=1180967 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 61"
+  0.0.2.62.1 Artifact x=2670175 y=1097915 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.62.1 TableCell x=4336771 y=1180967 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "61.25"
+  0.0.2.63.0 Artifact x=612775 y=854075 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.63.0 TableCell x=647700 y=937127 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 62"
+  0.0.2.63.1 Artifact x=2670175 y=854075 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.63.1 TableCell x=4336771 y=937127 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "62.25"
+page 3 section=0 label=4 size=5334000x7556500 margin=609600
+  0.0.2.0.0 Artifact repeated x=612775 y=6706235 rect w=2051050 h=237490 fill=gray(230) stroke=gray(128)@6350
+  0.0.2.0.0 TableCell repeated x=647700 y=6789287 text font=Bold size=139700 w=287224 asc=100305 desc=28918 ink=gray(0) "Line"
+  0.0.2.0.1 Artifact repeated x=2670175 y=6706235 rect w=2051050 h=237490 fill=gray(230) stroke=gray(128)@6350
+  0.0.2.0.1 TableCell repeated x=2705100 y=6789287 text font=Bold size=139700 w=527647 asc=100305 desc=28918 ink=gray(0) "Amount"
+  0.0.2.64.0 Artifact x=612775 y=6462395 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.64.0 TableCell x=647700 y=6545447 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 63"
+  0.0.2.64.1 Artifact x=2670175 y=6462395 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.64.1 TableCell x=4336771 y=6545447 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "63.25"
+  0.0.2.65.0 Artifact x=612775 y=6218555 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.65.0 TableCell x=647700 y=6301607 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 64"
+  0.0.2.65.1 Artifact x=2670175 y=6218555 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.65.1 TableCell x=4336771 y=6301607 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "64.25"
+  0.0.2.66.0 Artifact x=612775 y=5974715 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.66.0 TableCell x=647700 y=6057767 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 65"
+  0.0.2.66.1 Artifact x=2670175 y=5974715 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.66.1 TableCell x=4336771 y=6057767 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "65.25"
+  0.0.2.67.0 Artifact x=612775 y=5730875 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.67.0 TableCell x=647700 y=5813927 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 66"
+  0.0.2.67.1 Artifact x=2670175 y=5730875 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.67.1 TableCell x=4336771 y=5813927 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "66.25"
+  0.0.2.68.0 Artifact x=612775 y=5487035 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.68.0 TableCell x=647700 y=5570087 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 67"
+  0.0.2.68.1 Artifact x=2670175 y=5487035 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.68.1 TableCell x=4336771 y=5570087 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "67.25"
+  0.0.2.69.0 Artifact x=612775 y=5243195 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.69.0 TableCell x=647700 y=5326247 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 68"
+  0.0.2.69.1 Artifact x=2670175 y=5243195 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.69.1 TableCell x=4336771 y=5326247 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "68.25"
+  0.0.2.70.0 Artifact x=612775 y=4999355 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.70.0 TableCell x=647700 y=5082407 text font=Regular size=139700 w=760945 asc=100305 desc=28918 ink=gray(0) "Line item 69"
+  0.0.2.70.1 Artifact x=2670175 y=4999355 rect w=2051050 h=237490 fill=none stroke=gray(128)@6350
+  0.0.2.70.1 TableCell x=4336771 y=5082407 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "69.25"
+  0.0.3.0 Paragraph x=609600 y=4800467 text font=Regular size=139700 w=3929479 asc=100305 desc=28918 ink=gray(0) hung "alpha beta gamma delta epsilon zeta eta theta iota kappa alpha"
+  0.0.3.0 Paragraph x=609600 y=4632827 text font=Regular size=139700 w=3859630 asc=100305 desc=28918 ink=gray(0) hung "beta gamma delta epsilon zeta eta theta iota kappa alpha beta"
+  0.0.3.0 Paragraph x=609600 y=4465187 text font=Regular size=139700 w=4053533 asc=100305 desc=28918 ink=gray(0) hung "gamma delta epsilon zeta eta theta iota kappa alpha beta gamma"
+  0.0.3.0 Paragraph x=609600 y=4297547 text font=Regular size=139700 w=3890643 asc=100305 desc=28918 ink=gray(0) hung "delta epsilon zeta eta theta iota kappa alpha beta gamma delta"
+  0.0.3.0 Paragraph x=609600 y=4129907 text font=Regular size=139700 w=4030342 asc=100305 desc=28918 ink=gray(0) hung "epsilon zeta eta theta iota kappa alpha beta gamma delta epsilon"
+  0.0.3.0 Paragraph x=609600 y=3962267 text font=Regular size=139700 w=4084827 asc=100305 desc=28918 ink=gray(0) hung "zeta eta theta iota kappa alpha beta gamma delta epsilon zeta eta"
+  0.0.3.0 Paragraph x=609600 y=3794627 text font=Regular size=139700 w=3898467 asc=100305 desc=28918 ink=gray(0) hung "theta iota kappa alpha beta gamma delta epsilon zeta eta theta"
+  0.0.3.0 Paragraph x=609600 y=3626987 text font=Regular size=139700 w=3812970 asc=100305 desc=28918 ink=gray(0) hung "iota kappa alpha beta gamma delta epsilon zeta eta theta iota"
+  0.0.3.0 Paragraph x=609600 y=3459347 text font=Regular size=139700 w=3968316 asc=100305 desc=28918 ink=gray(0) hung "kappa alpha beta gamma delta epsilon zeta eta theta iota kappa"
+  0.0.3.0 Paragraph x=609600 y=3291707 text font=Regular size=139700 w=3929479 asc=100305 desc=28918 ink=gray(0) hung "alpha beta gamma delta epsilon zeta eta theta iota kappa alpha"
+  0.0.3.0 Paragraph x=609600 y=3124067 text font=Regular size=139700 w=3168395 asc=100305 desc=28918 ink=gray(0) hung "beta gamma delta epsilon zeta eta theta iota kappa"
+block 0.0.0 Heading1
+block 0.0.1 Paragraph
+block 0.0.2 Table header_rows=1 spans=[[1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1], [1, 1]]
+block 0.0.3 Paragraph

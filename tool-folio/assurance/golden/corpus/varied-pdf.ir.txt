@@ -1,0 +1,25 @@
+document title="Varied document" author="Synthetic" date=2026-01-01 lang=en
+  section width=3810000 height=5080000 margin=457200
+    margins top=508000 right=381000 bottom=558800 left=635000
+    edge_band side=Left width=127000 top=254000 height=1016000 ink=gray:60
+    footer
+    para role="" [field:page t" / " field:numpages]
+    heading level=1 [t"Varied document"]
+    field toc
+    heading level=2 [t"Second level"]
+    heading level=3 [t"Third level"]
+    heading level=4 [t"Fourth level"]
+    heading level=5 [t"Fifth level"]
+    heading level=6 [t"Sixth level"]
+    para role="" [t"Name: " blank1143000 t" date: " blank762000]
+    break Line
+    para role="" [t"Text after a line break."]
+    rule Heavy
+    table columns=2 repeat_header_rows=1
+      row split=true role=banner | text "Field" span=1 role="" | text "Entry" span=1 role=""
+      row split=true | text "Signed" span=1 role="" | blank 914400 span=1 role=""
+      row split=true | text "Paid" span=1 role="" | bool true span=1 role=""
+    image format=Jpeg bytes=663 width=Some(812800) height=Some(406400) decorative=false alt="A synthetic photograph"
+    break Page
+    heading level=2 [t"Back to level two"]
+    para role="" [t"The last paragraph of the varied document."]

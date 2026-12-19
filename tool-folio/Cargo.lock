@@ -6,10 +6,14 @@ version = 4
 name = "tool-folio"
 version = "0.1.0"
 dependencies = [
+ "tool-folio-codec",
+ "tool-folio-core",
  "tool-folio-csv",
  "tool-folio-docx",
+ "tool-folio-fonts-tinos",
  "tool-folio-html",
  "tool-folio-ir",
+ "tool-folio-layout",
  "tool-folio-pdf",
  "tool-folio-tokens",
  "tool-folio-xlsx",
@@ -133,6 +137,7 @@ version = "0.1.0"
 dependencies = [
  "tool-folio-codec",
  "tool-folio-core",
+ "tool-folio-draw",
  "tool-folio-font",
  "tool-folio-fonts-tinos",
  "tool-folio-ir",
@@ -177,6 +182,7 @@ dependencies = [
 name = "tool-folio-xtask"
 version = "0.1.0"
 dependencies = [
+ "tool-folio",
  "tool-folio-calc",
  "tool-folio-codec",
  "tool-folio-core",
@@ -184,4 +190,5 @@ dependencies = [
  "tool-folio-html",
  "tool-folio-ir",
  "tool-folio-layout",
+ "tool-folio-pdf",
 ]

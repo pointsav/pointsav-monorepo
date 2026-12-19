@@ -9,6 +9,7 @@ use crate::text::{FontId, TextRun};
 use crate::trees::MAX_ARRAY;
 use std::collections::{BTreeMap, BTreeSet};
 use tool_folio_core::{Emu, FolioError, Ink, Result};
+use tool_folio_draw::FillRect;
 
 /// Builds one page's content stream, one operator per line, uncompressed.
 ///
@@ -145,6 +146,20 @@ impl Content {
         );
         self.raw(&s);
         Ok(())
+    }
+
+    /// Paint a [`FillRect`] from the draw crate in its own graphics state: `q`, the fill colour
+    /// (`g`, `rg` or `k`), `re`, `f`, `Q`. Nothing is stroked, so no stroke colour or line width is
+    /// set, and the colour does not leak into what follows.
+    ///
+    /// # Errors
+    /// `Invalid` inside a text object, `Limit` past the nesting limit or on length overflow.
+    pub fn fill_rect(&mut self, r: &FillRect) -> Result<()> {
+        self.save()?;
+        self.set_fill(r.ink())?;
+        self.rect((r.x(), r.y()), (r.w(), r.h()))?;
+        self.fill();
+        self.restore()
     }
 
     /// Start a subpath (`m`).

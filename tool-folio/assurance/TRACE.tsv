@@ -1,5 +1,5 @@
 req	test	status
-FOLIO-REQ-004	cargo xtask fuzz (seeded mutants of zip, inflate, zlib, png, jpeg, ttf; corpus in assurance/fuzz-corpus)	partial: PDF reader pending; independent review of the TTF parser pending
+FOLIO-REQ-004	cargo xtask fuzz (seeded mutants of zip, inflate, zlib, png, jpeg, ttf, pdf; corpus in assurance/fuzz-corpus)	partial: independent review of the TTF parser and of the PDF reader (crates/pdf/src/reader.rs) pending
 FOLIO-REQ-021	crates/core/tests/units.rs	verified
 FOLIO-REQ-022	crates/ir/tests/validate.rs	verified
 FOLIO-REQ-023	crates/ir/tests/capability.rs	verified
@@ -144,3 +144,31 @@ FOLIO-REQ-159	crates/calc/tests/decimal.rs	verified
 FOLIO-REQ-160	crates/calc/tests/verify.rs	verified
 FOLIO-REQ-161	crates/calc/tests/bounds.rs; cargo xtask fuzz (formula kind, corpus assurance/fuzz-corpus/formula)	verified
 FOLIO-REQ-162	crates/conform/tests/formulas.rs; crates/conform/tests/baseline.rs (existing pins unchanged)	verified
+FOLIO-REQ-163	tests/facade.rs; offline consumer build recorded in CONSUMING.md section 3	verified
+FOLIO-REQ-164	tests/facade.rs	verified
+FOLIO-REQ-165	tests/facade.rs	verified
+FOLIO-REQ-166	tests/facade.rs; crates/conform/tests/baseline.rs (existing pins unchanged)	verified
+FOLIO-REQ-167	crates/ir/tests/parts.rs	verified
+FOLIO-REQ-168	crates/layout/tests/parts.rs; crates/layout/src/lib.rs (unit test)	verified
+FOLIO-REQ-169	crates/layout/tests/parts.rs	verified
+FOLIO-REQ-170	crates/docx/tests/fields.rs; crates/ir/tests/parts.rs (SECTIONPAGES loss note) (Word not available; values unverified in Word)	verified
+FOLIO-REQ-171	crates/html/tests/blocks.rs	verified
+FOLIO-REQ-172	crates/conform/tests/parts.rs	verified
+FOLIO-REQ-173	crates/conform/tests/baseline.rs (existing pins unchanged); crates/layout/tests/parts.rs	verified
+FOLIO-REQ-174	crates/ir/tests/edge_band.rs	verified
+FOLIO-REQ-175	crates/draw/src/lib.rs (unit tests); crates/conform/tests/edge_band.rs; crates/pdf/tests/edge_band.rs	verified
+FOLIO-REQ-176	crates/pdf/tests/edge_band.rs; tests/facade.rs (band operands and colour)	verified
+FOLIO-REQ-177	crates/pdf/tests/edge_band.rs; crates/conform/tests/edge_band.rs; crates/conform/tests/baseline.rs (existing pins unchanged)	verified
+FOLIO-REQ-178	crates/ir/tests/edge_band.rs; crates/conform/tests/edge_band.rs	verified
+FOLIO-REQ-179	crates/pdf/tests/merge.rs (merged page labels with offsets); crates/conform/tests/baseline.rs (existing pins unchanged); poppler pdfinfo, pdffonts and pdftotext and Ghostscript once on the merged files written with FOLIO_ORACLE_DIR (project-source); custody also ran pypdf (strict) on the same kind of files	verified
+FOLIO-REQ-180	crates/pdf/tests/merge.rs (forged page labels, structure numbers, page boxes and page trees, aggregate size, title and part limits, outline depth chain); crates/pdf/src/objects.rs and crates/pdf/src/reader.rs (unit tests)	verified
+FOLIO-REQ-181	crates/pdf/tests/merge.rs (page-tree grouping above 8191 pages); poppler and Ghostscript outline read once on the merged files (project-source); custody also read the outline with pypdf	verified
+FOLIO-REQ-182	crates/pdf/tests/merge.rs; pdfinfo -dests and pypdf named destinations once on the merged files	verified
+FOLIO-REQ-183	crates/pdf/tests/merge.rs; pdfinfo -struct once on the merged files	verified
+FOLIO-REQ-184	crates/pdf/tests/merge.rs; pdffonts once on the merged PDF/A file	verified
+FOLIO-REQ-185	cargo xtask fuzz (pdf kind, corpus assurance/fuzz-corpus/pdf); crates/pdf/tests/merge.rs	verified
+FOLIO-REQ-186	xtask/src/determinism.rs tests two_renders_of_the_corpus_are_equal, a_repeat_that_differs_is_reported, run_fails_when_the_repeat_differs, print_refuses_after_a_repeat_failure_and_does_not_write; xtask/src/corpus.rs test a_differing_part_is_reported_before_the_merge; xtask/src/main.rs test rebaselining_flags_need_their_single_gate; cargo xtask determinism	verified
+FOLIO-REQ-187	xtask/src/determinism.rs test the_corpus_matches_the_pinned_table, run_compares_against_the_table, comment_lines_in_the_table_are_skipped (run by cargo test --workspace in debug and with --release); cargo xtask determinism built in both profiles	verified
+FOLIO-REQ-188	xtask/src/determinism.rs tests the_corpus_covers_every_target, a_corrupted_missing_or_extra_row_fails, a_malformed_table_is_an_error, run_compares_against_the_table	verified
+FOLIO-REQ-189	xtask/src/golden.rs tests a_changed_missing_or_extra_golden_fails, the_committed_goldens_match_a_fresh_render, a_same_named_file_in_a_subdirectory_is_extra, run_compares_and_blesses_only_when_asked; cargo xtask golden	verified
+FOLIO-REQ-190	xtask/src/corpus.rs test the_second_tier_renders; xtask/src/determinism.rs test the_corpus_matches_the_pinned_table; cargo xtask determinism in debug and release	verified

@@ -31,7 +31,8 @@
 //! the output is byte-for-byte what it was.
 //!
 //! Output is a pure function of the document: nothing reads a clock or the environment, and the
-//! trailer `/ID` is a SHA-256 of the file body.
+//! trailer `/ID` is a SHA-256 of the file body (a checksum against accidental damage, not authentication: the merge
+//! relies on its structural checks, not on the `/ID`).
 //!
 //! ```text
 //! let mut doc = PdfDoc::new(Limits::default());
@@ -50,9 +51,11 @@ mod doc;
 mod embed;
 mod icc;
 mod image;
+mod merge;
 mod nav;
 mod objects;
 mod pdfa;
+mod reader;
 mod render;
 mod serialize;
 mod structure;
@@ -65,6 +68,7 @@ mod xmp;
 pub use content::{ArtifactKind, Content};
 pub use doc::PdfDoc;
 pub use image::ImageId;
+pub use merge::{merge_pdfs, MergeOptions, MergePart};
 pub use nav::{Bookmark, Dest, Info, Link, LinkTarget, Rect};
 pub use pdfa::PdfA;
 pub use render::{bad_links, render_pdf, render_tree, BadLink, RenderOptions};

@@ -24,9 +24,9 @@ pub use dump::dump;
 pub use image::{display_size, image_info, ImageInfo};
 pub use model::{
     Align, Block, Body, BreakKind, Cell, CellValue, CmpOp, ColWidth, ColumnSpec, CondFormat,
-    DefinedName, Document, FieldKind, Formula, Heading, Image, ImageFormat, Inline, List, Margins,
-    Meta, PageSetup, Pagination, Para, Range, Row, RowRole, RuleWeight, Section, Sheet, Slots,
-    Table, Validation, ValidationKind,
+    DefinedName, Document, EdgeBand, EdgeSide, FieldKind, Formula, Heading, Image, ImageFormat,
+    Inline, List, Margins, Meta, PageSetup, Pagination, Para, Range, Row, RowRole, RuleWeight,
+    Section, Sheet, Slots, Table, Validation, ValidationKind,
 };
 pub use print::{
     excel_serial, FitToPages, Orientation, PageMargins, Paper, PrintSetup, RowSpan, MAX_FIT_PAGES,

@@ -165,7 +165,7 @@ impl PdfDoc {
         }
     }
 
-    fn info_dict(&self) -> Result<Vec<u8>> {
+    pub(crate) fn info_dict(&self) -> Result<Vec<u8>> {
         let i = &self.info;
         let mut out = b"<<".to_vec();
         for (key, v) in [

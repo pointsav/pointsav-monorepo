@@ -28,11 +28,23 @@
 //! role that follow one another share one box, and a box cut by a page break is one closed rectangle per page.
 //! Margins can differ per side (`Section::margins`): the text area is the page less each side's margin.
 //!
+//! Tab edge (REQ-174, REQ-175): a section's `edge_band` becomes `Page::edge_band` on each of its pages, a filled
+//! rectangle (`tool_folio_draw::FillRect`) against the right or left page edge, or the outer edge (right on the
+//! first, third, ... page of the file, left on the others). It is not an item, so the item list, the structure and
+//! a document without a band are as they were.
+//!
 //! Fields are resolved in passes: the first pass assumes one page, counts the pages, and a
 //! further pass runs with that count until it matches (at most eight passes). A document that
 //! has no page-count field needs one pass. A page-number field in the body reserves the width
 //! of as many of the widest digit as the page count has digits, as one unbreakable unit, and is
 //! then replaced by the real number with its real width, the rest of the line moving to follow.
+//!
+//! Parts and page references (F7.3): a part is the run of pages from the first section, or from a
+//! section with `restart_page_numbers`, up to the next such section. A `PartPages` field shows the
+//! page count of its own part and an `Inline::PageRef` the page label of the page its anchor is on,
+//! both as the previous pass found them (1 and 0 before the first count), so a document that uses
+//! either needs at least two passes; the passes go on until neither changes. A page reference to
+//! an anchor that no pass places is `Invalid`. A document that uses neither lays out as before.
 //!
 //! Table of contents: `Block::Field(FieldKind::Toc)` in a section body lists every heading of the
 //! document body (the IR field has no level range) with its page number, found by the same
@@ -71,6 +83,7 @@
 
 #![forbid(unsafe_code)]
 
+mod band;
 mod block;
 mod boxes;
 mod ctx;
@@ -94,6 +107,7 @@ pub use headings::{headings, HeadingRef};
 pub use theme::{
     ChromeRules, ParaBoxStyle, ParaStyle, RoleStyle, TableRules, Theme, BOX_PADDING_POINTS,
 };
+pub use tool_folio_draw::FillRect;
 pub use tree::{
     Area, BlockInfo, BlockKind, BoxRect, Family, FontSlot, ImageItem, ImageSource, Item, ItemKind,
     LineItem, LinkAnnot, LinkTarget, NamedDest, NodeId, Page, PageTree, RectItem, StructRole,
@@ -101,7 +115,7 @@ pub use tree::{
 };
 
 use block::{blocks_to_blks, BlockCx};
-use ctx::{Ctx, ImageInfos};
+use ctx::{Ctx, Found, ImageInfos};
 use flow::Flow;
 use headings::toc_entries;
 use tool_folio_core::{FolioError, Result};
@@ -116,7 +130,7 @@ const MAX_PASSES: u32 = 8;
 /// Whatever `validate` reports for the document; `Unsupported` for a workbook body, images in headers and footers, a
 /// table of contents field inside a paragraph or in a header or footer, a character the font lacks (under `MissingGlyph::Reject`) or a
 /// glyph or row that cannot fit the page; `Invalid` for a bad theme, an unknown anchor target,
-/// a duplicate anchor or a header and footer that leave no room; `Limit` for more pages than
+/// a duplicate anchor, a page reference to an anchor that is never placed or a header and footer that leave no room; `Limit` for more pages than
 /// `max_zip_entries`, more items than `max_cells`, or page-count fields that do not settle.
 pub fn layout(
     doc: &Document,
@@ -138,8 +152,17 @@ pub fn layout(
             .any(|b| matches!(b, Block::Field(FieldKind::Toc)))
     });
     let infos = ImageInfos::default();
-    fixed_point(MAX_PASSES, (1_u32, Vec::new()), |(assumed, toc)| {
-        let ctx = Ctx::new(fonts, theme, opts, (*assumed, toc, toc_on), &infos);
+    let parts = part_index(sections);
+    let start = (1_u32, Vec::new(), Found::default());
+    fixed_point(MAX_PASSES, start, |(assumed, toc, found)| {
+        let ctx = Ctx::new(
+            fonts,
+            theme,
+            opts,
+            (*assumed, toc, toc_on),
+            &infos,
+            (&parts, found),
+        );
         let tree = pass(&ctx, sections)?;
         let count = u32::try_from(tree.pages.len()).unwrap_or(u32::MAX);
         let digits = |n: u32| n.to_string().len();
@@ -150,9 +173,52 @@ pub fn layout(
         } else {
             Vec::new()
         };
-        let settled = count_ok && width_ok && entries == *toc;
-        Ok((tree, (count, entries), settled))
+        let now = if ctx.used_found() {
+            found_in(&tree, &parts)
+        } else {
+            Found::default()
+        };
+        let settled = count_ok && width_ok && entries == *toc && now == *found;
+        if settled && ctx.missing_ref() {
+            return Err(FolioError::Invalid("page reference to unknown anchor"));
+        }
+        Ok((tree, (count, entries, now), settled))
     })
+}
+
+/// The part of each section: part 0 from the first section, a new part at every later section
+/// with `restart_page_numbers`. A section without blocks never starts a part: it lays out no
+/// page of its own (and so does not restart the page labels either), so a part counted from it
+/// would show "Page 3 of 2".
+fn part_index(sections: &[Section]) -> Vec<usize> {
+    let mut part = 0_usize;
+    let mut out = Vec::with_capacity(sections.len());
+    for (i, s) in sections.iter().enumerate() {
+        if i > 0 && s.starts_part() {
+            part = part.saturating_add(1);
+        }
+        out.push(part);
+    }
+    out
+}
+
+/// The page count of every part and the page label of every body anchor in a finished tree.
+fn found_in(tree: &PageTree, parts: &[usize]) -> Found {
+    let mut part_pages = vec![0_u32; parts.last().map_or(0, |p| p.saturating_add(1))];
+    for page in &tree.pages {
+        if let Some(n) = parts.get(page.section).and_then(|p| part_pages.get_mut(*p)) {
+            *n = n.saturating_add(1);
+        }
+    }
+    let anchors = tree
+        .dests
+        .iter()
+        .filter_map(|d| Some((d.name.clone(), tree.pages.get(d.page)?.label)))
+        .collect();
+    Found {
+        part_pages,
+        anchors,
+    }
 }
 
 /// Run `step` from `state` until it reports a settled result, at most `max` times. `step`
@@ -197,13 +263,43 @@ fn pass(ctx: &Ctx<'_>, sections: &[Section]) -> Result<PageTree> {
         let mut blks = blocks_to_blks(&bc, i, &section.blocks)?;
         flow.place_all(&mut blks)?;
     }
-    flow.finish()
+    let mut tree = flow.finish()?;
+    band::resolve(&mut tree, sections)?;
+    Ok(tree)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::fixed_point;
-    use tool_folio_core::FolioError;
+    use super::{fixed_point, part_index};
+    use tool_folio_core::{Emu, FolioError};
+    use tool_folio_ir::{PageSetup, Section};
+
+    // REQ: FOLIO-REQ-168
+    #[test]
+    fn a_part_starts_at_the_first_section_and_at_every_restart() {
+        let page = PageSetup {
+            width: Emu::from_raw(100),
+            height: Emu::from_raw(100),
+            margin: Emu::ZERO,
+        };
+        let restarts = [true, false, true, true, false];
+        let sections: Vec<Section> = restarts
+            .iter()
+            .map(|r| Section {
+                restart_page_numbers: *r,
+                ..Section::new(
+                    page,
+                    vec![tool_folio_ir::Block::Break(tool_folio_ir::BreakKind::Page)],
+                )
+            })
+            .collect();
+        assert_eq!(part_index(&sections), [0, 0, 1, 2, 2]);
+        // A section without blocks starts no part, whatever it asks for.
+        let mut with_empty = sections.clone();
+        with_empty[2].blocks.clear();
+        assert_eq!(part_index(&with_empty), [0, 0, 0, 1, 1]);
+        assert_eq!(part_index(&[]), Vec::<usize>::new());
+    }
 
     // REQ: FOLIO-REQ-058
     #[test]

@@ -12,12 +12,12 @@
 
 use crate::doc::{FontKind, PdfDoc};
 use crate::icc::{srgb_profile, DESCRIPTION};
-use crate::nav::{date_digits, Bookmark, LinkTarget};
+use crate::nav::{date_digits, Bookmark, Info, LinkTarget};
 use crate::objects::{stream, stream_packed, Objects};
 use crate::syntax::literal_string;
 use crate::tags::{StructElem, StructKid};
 use crate::xmp::{escape, packet};
-use tool_folio_core::{FolioError, Result};
+use tool_folio_core::{FolioError, Limits, Result};
 use tool_folio_font::Font;
 
 /// The PDF/A level, always conformance level B (basic).
@@ -334,26 +334,39 @@ impl PdfDoc {
         let Some(level) = self.pdfa else {
             return Ok(String::new());
         };
-        let date = match &self.info.creation_date {
-            Some(d) => {
-                date_digits(d)?;
-                Some(d.as_str())
-            }
-            None => None,
-        };
         let ua = self.pdfua && self.structure.is_some();
-        let xmp = packet(&self.info, level, ua, date)?;
-        let meta = o.add(stream("/Type /Metadata /Subtype /XML", &xmp))?;
-        let icc = o.add(stream_packed(
-            "/N 3 /Alternate /DeviceRGB",
-            &srgb_profile(),
-            true,
-            &self.limits,
-        ))?;
-        let id = String::from_utf8_lossy(&literal_string(DESCRIPTION.as_bytes())).into_owned();
-        Ok(format!(
-            " /Metadata {meta} 0 R /OutputIntents [<< /Type /OutputIntent /S /GTS_PDFA1 \
-/OutputConditionIdentifier {id} /Info {id} /DestOutputProfile {icc} 0 R >>]"
-        ))
+        pdfa_entries(o, &self.info, level, ua, &self.limits)
     }
+}
+
+/// Write the XMP stream for `info` at `level` (with the PDF/UA identification when `ua`) and the
+/// sRGB output intent; returns the extra catalog entries. Shared by [`PdfDoc::build`] and the
+/// merge.
+pub(crate) fn pdfa_entries(
+    o: &mut Objects,
+    info: &Info,
+    level: PdfA,
+    ua: bool,
+    limits: &Limits,
+) -> Result<String> {
+    let date = match &info.creation_date {
+        Some(d) => {
+            date_digits(d)?;
+            Some(d.as_str())
+        }
+        None => None,
+    };
+    let xmp = packet(info, level, ua, date)?;
+    let meta = o.add(stream("/Type /Metadata /Subtype /XML", &xmp))?;
+    let icc = o.add(stream_packed(
+        "/N 3 /Alternate /DeviceRGB",
+        &srgb_profile(),
+        true,
+        limits,
+    ))?;
+    let id = String::from_utf8_lossy(&literal_string(DESCRIPTION.as_bytes())).into_owned();
+    Ok(format!(
+        " /Metadata {meta} 0 R /OutputIntents [<< /Type /OutputIntent /S /GTS_PDFA1 \
+/OutputConditionIdentifier {id} /Info {id} /DestOutputProfile {icc} 0 R >>]"
+    ))
 }

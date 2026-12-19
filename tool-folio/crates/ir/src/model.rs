@@ -5,7 +5,7 @@
 //! Styles are referenced by role name, never by inline formatting, so a token change
 //! restyles every output from one place.
 
-use tool_folio_core::Emu;
+use tool_folio_core::{Emu, Ink};
 
 /// A whole document.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -57,14 +57,27 @@ pub struct Section {
     /// The footer of the section's first page, used when `different_first_page` is set: `None` shows
     /// the section's footer as on every other page, `Some` with no blocks shows no footer.
     pub first_footer: Option<Vec<Block>>,
-    /// When true page numbering restarts at 1 in this section (`w:pgNumType`).
+    /// When true page numbering restarts at 1 in this section (`w:pgNumType`), and the section
+    /// starts a new part for [`FieldKind::PartPages`] (unless it has no blocks, see
+    /// [`Section::starts_part`]).
     pub restart_page_numbers: bool,
     /// Per-side margins that replace the uniform `page.margin` (`None`: every side is `page.margin`).
     /// See [`Margins`] and [`Section::margins`].
     pub margins: Option<Margins>,
+    /// A coloured band on a vertical edge of every page of the section (a printed tab edge), drawn
+    /// in PDF only; `None` for none. See [`EdgeBand`].
+    pub edge_band: Option<EdgeBand>,
 }
 
 impl Section {
+    /// Whether this section starts a new part for [`FieldKind::PartPages`] when it is not the
+    /// first: it restarts the page numbers and has content (a section without blocks lays out no
+    /// page, so a part counted from it would disagree with the page labels).
+    #[must_use]
+    pub fn starts_part(&self) -> bool {
+        self.restart_page_numbers && !self.blocks.is_empty()
+    }
+
     /// A section with no header or footer.
     #[must_use]
     pub fn new(page: PageSetup, blocks: Vec<Block>) -> Self {
@@ -78,7 +91,15 @@ impl Section {
             first_footer: None,
             restart_page_numbers: false,
             margins: None,
+            edge_band: None,
         }
+    }
+
+    /// The same section with a coloured band on the edge of each of its pages.
+    #[must_use]
+    pub fn with_edge_band(mut self, band: EdgeBand) -> Self {
+        self.edge_band = Some(band);
+        self
     }
 
     /// The same section with its own margin on each side.
@@ -93,6 +114,54 @@ impl Section {
     pub fn margins(&self) -> Margins {
         self.margins
             .unwrap_or_else(|| Margins::uniform(self.page.margin))
+    }
+}
+
+/// Which vertical edge of a page an [`EdgeBand`] is drawn on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EdgeSide {
+    /// The right-hand edge of every page.
+    Right,
+    /// The left-hand edge of every page.
+    Left,
+    /// The outer edge when printed on both sides: the right edge of the first, third, fifth page of
+    /// the output file (a recto) and the left edge of the second, fourth (a verso). The count is the
+    /// physical page in the file, not the page label.
+    Outer,
+}
+
+/// A coloured band on a vertical edge of the page, so that a part of a printed binder shows its tab
+/// colour when the pages are fanned. A pure drawing: no text, outside the logical structure.
+///
+/// `width` is measured in from the page edge and may not exceed the margin on that side (both side
+/// margins for [`EdgeSide::Outer`]), so the band never covers the text area; `top` is the distance
+/// from the top of the page to the top of the band and `height` its height, so that consecutive
+/// parts can step their bands down the edge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EdgeBand {
+    /// The edge the band is on.
+    pub side: EdgeSide,
+    /// Width in from the page edge (greater than zero, at most the margin on that side).
+    pub width: Emu,
+    /// Distance from the top of the page to the top of the band (at least zero).
+    pub top: Emu,
+    /// Height of the band (greater than zero; `top + height` at most the page height).
+    pub height: Emu,
+    /// The band colour, a device colour (`Ink::Cmyk` is refused by the PDF/A writer, as any CMYK).
+    pub ink: Ink,
+}
+
+impl Document {
+    /// The same document with `band` on every flow section that has no band of its own (a
+    /// document-wide band; a section's own band wins). A workbook is returned unchanged.
+    #[must_use]
+    pub fn with_edge_band(mut self, band: EdgeBand) -> Self {
+        if let Body::Flow(sections) = &mut self.body {
+            for s in sections.iter_mut().filter(|s| s.edge_band.is_none()) {
+                s.edge_band = Some(band);
+            }
+        }
+        self
     }
 }
 
@@ -288,6 +357,10 @@ pub enum Inline {
     /// baseline, that is not text. Its width is at least one point and at most
     /// [`MAX_BLANK_POINTS`](crate::MAX_BLANK_POINTS) points.
     Blank(Emu),
+    /// The page number shown on the page that holds the named [`Inline::Anchor`] (its page label,
+    /// so a part that restarts its numbering gives the page within the part). Resolved by a further
+    /// layout pass; DOCX writes a `PAGEREF` field. The name must not be empty.
+    PageRef(String),
 }
 
 /// Fields resolved by the layout pass.
@@ -297,6 +370,10 @@ pub enum FieldKind {
     Page,
     /// Total page count.
     NumPages,
+    /// Page count of the current part: the pages from the first section, or from the last section
+    /// with `restart_page_numbers`, up to the next such section (DOCX: `SECTIONPAGES`, which Word
+    /// counts per DOCX section, so a part of more than one section shows its own section's count).
+    PartPages,
     /// Table of contents.
     Toc,
 }

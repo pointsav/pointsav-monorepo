@@ -101,3 +101,24 @@ pub(crate) fn stream_packed(dict: &str, data: &[u8], compress: bool, limits: &Li
     }
     stream(dict, data)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Objects;
+    use tool_folio_core::FolioError;
+
+    // REQ: FOLIO-REQ-180
+    #[test]
+    fn the_output_limit_holds_the_body_exactly() {
+        let mut o = Objects::default();
+        let a = o.add(b"<< /Type /Catalog >>".to_vec()).unwrap();
+        let b = o.add(b"<< /Producer (x) >>".to_vec()).unwrap();
+        let whole = o.serialize(a, b, usize::MAX).unwrap();
+        let body = whole.windows(6).position(|w| w == b"\nxref\n").unwrap() + 1;
+        assert!(o.serialize(a, b, body).is_ok());
+        assert_eq!(
+            o.serialize(a, b, body - 1),
+            Err(FolioError::Limit("output size"))
+        );
+    }
+}

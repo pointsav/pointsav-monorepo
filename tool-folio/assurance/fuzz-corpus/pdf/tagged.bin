@@ -1,0 +1,166 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /Names << /Dests 10 0 R >> /Lang (en) /Outlines 11 0 R /PageMode /UseOutlines /MarkInfo << /Marked true >> /StructTreeRoot 14 0 R /ViewerPreferences << /DisplayDocTitle true >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R ] /Count 1 >>
+endobj
+3 0 obj
+<< /Title (Synthetic tab A) /Author (Synthetic Author) /Creator (tool-folio) /Producer (tool-folio-pdf) /CreationDate (D:20260102000000Z) >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 7 0 R /Annots [8 0 R 9 0 R ] /StructParents 0 /Tabs /S >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+7 0 obj
+<<  /Length 607 >>
+stream
+/H1 << /MCID 0 >> BDC
+0 g
+BT
+/F2 24 Tf
+30 349.468 Td
+(Tab A) Tj
+ET
+EMC
+/P << /MCID 1 >> BDC
+BT
+/F1 11 Tf
+30 325.79 Td
+(See the ) Tj
+ET
+EMC
+/Link << /MCID 2 >> BDC
+0.02 0.388 0.757 rg
+BT
+/F1 11 Tf
+70.975 325.79 Td
+(note) Tj
+ET
+EMC
+/P << /MCID 3 >> BDC
+0 g
+BT
+/F1 11 Tf
+92.381 325.79 Td
+( or ) Tj
+ET
+EMC
+/Link << /MCID 4 >> BDC
+0.02 0.388 0.757 rg
+BT
+/F1 11 Tf
+108.276 325.79 Td
+(the site) Tj
+ET
+EMC
+/P << /MCID 5 >> BDC
+0 g
+BT
+/F1 11 Tf
+143.74 325.79 Td
+(.) Tj
+ET
+EMC
+/H2 << /MCID 6 >> BDC
+BT
+/F2 20 Tf
+30 286.89 Td
+(Note A) Tj
+ET
+EMC
+/P << /MCID 7 >> BDC
+BT
+/F1 11 Tf
+30 264.59 Td
+(Closing text.) Tj
+ET
+EMC
+
+endstream
+endobj
+8 0 obj
+<< /Type /Annot /Subtype /Link /Rect [70.975 323.513 92.381 333.688] /Border [0 0 0] /F 4 /Contents (note) /StructParent 1 /A << /S /GoTo /D (note) >> >>
+endobj
+9 0 obj
+<< /Type /Annot /Subtype /Link /Rect [108.276 323.513 143.74 333.688] /Border [0 0 0] /F 4 /Contents (the site) /StructParent 2 /A << /S /URI /URI (https://example.org/synthetic) >> >>
+endobj
+10 0 obj
+<< /Names [(note) [4 0 R /XYZ 30 304 null] ] >>
+endobj
+11 0 obj
+<< /Type /Outlines /First 12 0 R /Last 12 0 R /Count 2 >>
+endobj
+12 0 obj
+<< /Title (Tab A) /Parent 11 0 R /First 13 0 R /Last 13 0 R /Count 1 /Dest [4 0 R /XYZ 30 366.7 null] >>
+endobj
+13 0 obj
+<< /Title (Note A) /Parent 12 0 R /Dest [4 0 R /XYZ 30 301.25 null] >>
+endobj
+14 0 obj
+<< /Type /StructTreeRoot /K 15 0 R /ParentTree 23 0 R /ParentTreeNextKey 3 >>
+endobj
+15 0 obj
+<< /Type /StructElem /S /Document /P 14 0 R /K [16 0 R ] >>
+endobj
+16 0 obj
+<< /Type /StructElem /S /Sect /P 15 0 R /K [17 0 R 18 0 R 21 0 R 22 0 R ] >>
+endobj
+17 0 obj
+<< /Type /StructElem /S /H1 /P 16 0 R /K [<< /Type /MCR /Pg 4 0 R /MCID 0 >> ] >>
+endobj
+18 0 obj
+<< /Type /StructElem /S /P /P 16 0 R /K [<< /Type /MCR /Pg 4 0 R /MCID 1 >> 19 0 R << /Type /MCR /Pg 4 0 R /MCID 3 >> 20 0 R << /Type /MCR /Pg 4 0 R /MCID 5 >> ] >>
+endobj
+19 0 obj
+<< /Type /StructElem /S /Link /P 18 0 R /K [<< /Type /MCR /Pg 4 0 R /MCID 2 >> << /Type /OBJR /Pg 4 0 R /Obj 8 0 R >> ] >>
+endobj
+20 0 obj
+<< /Type /StructElem /S /Link /P 18 0 R /K [<< /Type /MCR /Pg 4 0 R /MCID 4 >> << /Type /OBJR /Pg 4 0 R /Obj 9 0 R >> ] >>
+endobj
+21 0 obj
+<< /Type /StructElem /S /H2 /P 16 0 R /K [<< /Type /MCR /Pg 4 0 R /MCID 6 >> ] >>
+endobj
+22 0 obj
+<< /Type /StructElem /S /P /P 16 0 R /K [<< /Type /MCR /Pg 4 0 R /MCID 7 >> ] >>
+endobj
+23 0 obj
+<< /Nums [0 [17 0 R 18 0 R 19 0 R 18 0 R 20 0 R 18 0 R 21 0 R 22 0 R ] 1 19 0 R 2 20 0 R ] >>
+endobj
+xref
+0 24
+0000000000 65535 f 
+0000000015 00000 n 
+0000000241 00000 n 
+0000000299 00000 n 
+0000000455 00000 n 
+0000000640 00000 n 
+0000000737 00000 n 
+0000000839 00000 n 
+0000001498 00000 n 
+0000001667 00000 n 
+0000001867 00000 n 
+0000001931 00000 n 
+0000002005 00000 n 
+0000002126 00000 n 
+0000002213 00000 n 
+0000002307 00000 n 
+0000002383 00000 n 
+0000002476 00000 n 
+0000002574 00000 n 
+0000002755 00000 n 
+0000002894 00000 n 
+0000003033 00000 n 
+0000003131 00000 n 
+0000003228 00000 n 
+trailer
+<< /Size 24 /Root 1 0 R /Info 3 0 R /ID [<A0C5B9DDA786CEB515ABFE41D76CFEC5> <A0C5B9DDA786CEB515ABFE41D76CFEC5>] >>
+startxref
+3338
+%%EOF

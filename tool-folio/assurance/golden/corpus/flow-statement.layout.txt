@@ -1,0 +1,85 @@
+pagetree pages=3 substituted=0
+page 0 section=0 label=1 size=3810000x5080000 margin=457200
+  0.2.0.0 Footer x=457200 y=496577 text font=Regular size=114300 w=127101 asc=82067 desc=23660 ink=gray(0) "p. "
+  0.2.0.1 Footer x=584301 y=496577 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "1"
+  0.2.0.2 Footer x=647852 y=496577 text font=Regular size=114300 w=158876 asc=82067 desc=23660 ink=gray(0) " of "
+  0.2.0.3 Footer x=806728 y=496577 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "3"
+  0.0.0.0 Heading1 x=457200 y=4362044 text font=Bold size=304800 w=1845868 asc=218846 desc=63094 ink=gray(0) hung "Statement of"
+  0.0.0.0 Heading1 x=457200 y=3996284 text font=Bold size=304800 w=1185367 asc=218846 desc=63094 ink=gray(0) "position"
+  0.0.1.0 Paragraph x=457200 y=3695567 text font=Bold size=139700 w=411558 asc=100305 desc=28918 ink=gray(0) "Plain, "
+  0.0.1.1 Paragraph x=868758 y=3695567 text font=Bold size=139700 w=294908 asc=100305 desc=28918 ink=gray(0) "bold"
+  0.0.1.2 Paragraph x=1163666 y=3695567 text font=Bold size=139700 w=326061 asc=100305 desc=28918 ink=gray(0) " and "
+  0.0.1.3 Artifact x=1489727 y=3666649 rect w=752846 h=129223 fill=rgb(255,255,0) stroke=none
+  0.0.1.3 Paragraph x=1489727 y=3695567 text font=Bold size=139700 w=752846 asc=100305 desc=28918 ink=gray(0) "highlighted"
+  0.0.1.4 Link x=2242573 y=3695567 text font=Bold size=139700 w=396051 asc=100305 desc=28918 ink=rgb(5,99,193) " a link"
+  0.0.2.0 ListItem x=518490 y=3451727 text font=Regular size=139700 w=116510 asc=100305 desc=28918 ink=gray(0) "1."
+  0.0.2.0.0 ListItem x=685800 y=3451727 text font=Regular size=139700 w=527787 asc=100305 desc=28918 ink=gray(0) "first item"
+  0.0.2.1 ListItem x=518490 y=3258687 text font=Regular size=139700 w=116510 asc=100305 desc=28918 ink=gray(0) "2."
+  0.0.2.1.0 ListItem x=685800 y=3258687 text font=Regular size=139700 w=753122 asc=100305 desc=28918 ink=gray(0) "second item"
+  0.0.3.0 ListItem x=586105 y=3014847 text font=Regular size=139700 w=48895 asc=100305 desc=28918 ink=gray(0) "•"
+  0.0.3.0.0 ListItem x=685800 y=3014847 text font=Regular size=139700 w=450392 asc=100305 desc=28918 ink=gray(0) "a bullet"
+  0.0.3.1 ListItem x=586105 y=2821807 text font=Regular size=139700 w=48895 asc=100305 desc=28918 ink=gray(0) "•"
+  0.0.3.1.0 ListItem x=685800 y=2821807 text font=Regular size=139700 w=846441 asc=100305 desc=28918 ink=gray(0) "another bullet"
+  0.0.4 Artifact x=457200 y=2694305 line w=2895600 weight=6350 ink=gray(128)
+  0.0.6.0.0 Artifact x=460375 y=2298065 rect w=1441450 h=237490 fill=gray(230) stroke=gray(128)@6350
+  0.0.6.0.0 TableCell x=495300 y=2381117 text font=Bold size=139700 w=287223 asc=100305 desc=28918 ink=gray(0) "Item"
+  0.0.6.0.1 Artifact x=1908175 y=2298065 rect w=572770 h=237490 fill=gray(230) stroke=gray(128)@6350
+  0.0.6.0.1 TableCell x=2062613 y=2381117 text font=Bold size=139700 w=263893 asc=100305 desc=28918 ink=gray(0) "Due"
+  0.0.6.0.2 Artifact x=2487295 y=2298065 rect w=862330 h=237490 fill=gray(230) stroke=gray(128)@6350
+  0.0.6.0.2 TableCell x=2787053 y=2381117 text font=Bold size=139700 w=527647 asc=100305 desc=28918 ink=gray(0) "Amount"
+  0.0.6.1.0 Artifact x=460375 y=2054225 rect w=1441450 h=237490 fill=none stroke=gray(128)@6350
+  0.0.6.1.0 TableCell x=495300 y=2137277 text font=Regular size=139700 w=528065 asc=100305 desc=28918 ink=gray(0) "Opening"
+  0.0.6.1.1 Artifact x=1908175 y=2054225 rect w=572770 h=237490 fill=none stroke=gray(128)@6350
+  0.0.6.1.2 Artifact x=2487295 y=2054225 rect w=862330 h=237490 fill=none stroke=gray(128)@6350
+  0.0.6.1.2 TableCell x=2887498 y=2137277 text font=Regular size=139700 w=427202 asc=100305 desc=28918 ink=gray(0) "100.00"
+  0.0.6.2.0 Artifact x=460375 y=1642745 rect w=1441450 h=405130 fill=none stroke=gray(128)@6350
+  0.0.6.2.0 TableCell x=495300 y=1893437 text font=Regular size=139700 w=504596 asc=100305 desc=28918 ink=gray(0) "Widgets"
+  0.0.6.2.1 Artifact x=1908175 y=1642745 rect w=572770 h=405130 fill=none stroke=gray(128)@6350
+  0.0.6.2.1 TableCell x=1977117 y=1893437 text font=Regular size=139700 w=434885 asc=100305 desc=28918 ink=gray(0) "2026-0"
+  0.0.6.2.1 TableCell x=2054790 y=1725797 text font=Regular size=139700 w=279539 asc=100305 desc=28918 ink=gray(0) "1-31"
+  0.0.6.2.2 Artifact x=2487295 y=1642745 rect w=862330 h=405130 fill=none stroke=gray(128)@6350
+  0.0.6.2.2 TableCell x=2809825 y=1893437 text font=Regular size=139700 w=504875 asc=100305 desc=28918 ink=gray(0) "1234.50"
+  0.0.6.3.0 Artifact x=460375 y=1398905 rect w=2020570 h=237490 fill=none stroke=gray(128)@6350
+  0.0.6.3.0 TableCell x=495300 y=1481957 text font=Regular size=139700 w=1188147 asc=100305 desc=28918 ink=gray(0) "A spanning caption"
+  0.0.6.3.1 Artifact x=2487295 y=1398905 rect w=862330 h=237490 fill=none stroke=gray(128)@6350
+  0.0.6.3.1 TableCell x=2918651 y=1481957 text font=Regular size=139700 w=396049 asc=100305 desc=28918 ink=gray(0) "-36.00"
+  0.0.6.4.0 Artifact x=460375 y=1155065 rect w=1441450 h=237490 fill=none stroke=gray(128)@6350
+  0.0.6.4.0 TableCell x=495300 y=1238117 text font=Regular size=139700 w=512559 asc=100305 desc=28918 ink=gray(0) "Subtotal"
+  0.0.6.4.1 Artifact x=1908175 y=1155065 rect w=572770 h=237490 fill=none stroke=gray(128)@6350
+  0.0.6.4.2 Artifact x=2487295 y=1155065 rect w=862330 h=237490 fill=none stroke=gray(128)@6350
+  0.0.6.4.2 TableCell x=2809825 y=1238117 text font=Regular size=139700 w=504875 asc=100305 desc=28918 ink=gray(0) "1298.50"
+  0.0.6.4 Artifact x=1905000 y=1392555 line w=1447800 weight=6350 ink=gray(0)
+  0.0.6.5.0 Artifact x=460375 y=911225 rect w=1441450 h=237490 fill=none stroke=gray(128)@6350
+  0.0.6.5.0 TableCell x=495300 y=994277 text font=Bold size=139700 w=333744 asc=100305 desc=28918 ink=gray(0) "Total"
+  0.0.6.5.1 Artifact x=1908175 y=911225 rect w=572770 h=237490 fill=none stroke=gray(128)@6350
+  0.0.6.5.2 Artifact x=2487295 y=911225 rect w=862330 h=237490 fill=none stroke=gray(128)@6350
+  0.0.6.5.2 TableCell x=2809825 y=994277 text font=Bold size=139700 w=504875 asc=100305 desc=28918 ink=gray(0) "1298.50"
+  0.0.6.5 Artifact x=1905000 y=1148715 line w=1447800 weight=6350 ink=gray(0)
+  0.0.6.5 Artifact x=1905000 y=930275 line w=1447800 weight=6350 ink=gray(0)
+  0.0.6.5 Artifact x=1905000 y=911225 line w=1447800 weight=6350 ink=gray(0)
+  0.0.1.4 link x=2242573 y=3666649 w=396051 h=129223 uri "https://example.org/a"
+page 1 section=0 label=2 size=3810000x5080000 margin=457200
+  0.2.0.0 Footer x=457200 y=496577 text font=Regular size=114300 w=127101 asc=82067 desc=23660 ink=gray(0) "p. "
+  0.2.0.1 Footer x=584301 y=496577 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "2"
+  0.2.0.2 Footer x=647852 y=496577 text font=Regular size=114300 w=158876 asc=82067 desc=23660 ink=gray(0) " of "
+  0.2.0.3 Footer x=806728 y=496577 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "3"
+  0.0.7 Figure x=457200 y=4013200 image src=0 w=609600 h=609600 alt="A synthetic mark"
+page 2 section=0 label=3 size=3810000x5080000 margin=457200
+  0.2.0.0 Footer x=457200 y=496577 text font=Regular size=114300 w=127101 asc=82067 desc=23660 ink=gray(0) "p. "
+  0.2.0.1 Footer x=584301 y=496577 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "3"
+  0.2.0.2 Footer x=647852 y=496577 text font=Regular size=114300 w=158876 asc=82067 desc=23660 ink=gray(0) " of "
+  0.2.0.3 Footer x=806728 y=496577 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "3"
+  0.0.9.0 Heading2 x=457200 y=4405503 text font=Bold size=254000 w=705612 asc=182372 desc=52578 ink=gray(0) "Notes"
+  0.0.10.0 Paragraph x=457200 y=4122287 text font=Regular size=139700 w=2570339 asc=100305 desc=28918 ink=gray(0) hung "A closing paragraph of invented text, long"
+  0.0.10.0 Paragraph x=457200 y=3954647 text font=Regular size=139700 w=2523959 asc=100305 desc=28918 ink=gray(0) hung "enough to wrap onto a second line of the"
+  0.0.10.0 Paragraph x=457200 y=3787007 text font=Regular size=139700 w=349529 asc=100305 desc=28918 ink=gray(0) "page."
+image 0 Png bytes=114 sha256=c128995449ee5e790221866ba441130a0df867d0579bd4aacb24f1ad5bf03a4c
+block 0.0.0 Heading1
+block 0.0.1 Paragraph
+block 0.0.2 List ordered=true
+block 0.0.3 List ordered=false
+block 0.0.6 Table header_rows=1 spans=[[1, 1, 1], [1, 1, 1], [1, 1, 1], [2, 1], [1, 1, 1], [1, 1, 1]] widths=[1447800, 579120, 868680] aligns=["content", "center", "right"]
+block 0.0.7 Image
+block 0.0.9 Heading2
+block 0.0.10 Paragraph
+dest "here" page=0 x=457200 y=3815080

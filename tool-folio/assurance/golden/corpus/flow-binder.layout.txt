@@ -1,0 +1,77 @@
+pagetree pages=6 substituted=0
+page 0 section=0 label=1 size=3810000x3302000 margin=609600
+  0.2.0.0.0 Footer x=609600 y=648977 text font=Regular size=114300 w=457429 asc=82067 desc=23660 ink=gray(0) "Contents"
+  0.0.0.0 Paragraph x=609600 y=2572887 text font=Regular size=139700 w=1257998 asc=100305 desc=28918 ink=gray(0) "Tab 1 closing, page "
+  0.0.0.1 Paragraph x=1867598 y=2572887 text font=Regular size=139700 w=77673 asc=100305 desc=28918 ink=gray(0) "2"
+  0.0.1.0 Paragraph x=609600 y=2329047 text font=Regular size=139700 w=1257998 asc=100305 desc=28918 ink=gray(0) "Tab 2 closing, page "
+  0.0.1.1 Paragraph x=1867598 y=2329047 text font=Regular size=139700 w=77673 asc=100305 desc=28918 ink=gray(0) "3"
+page 1 section=1 label=1 size=3810000x3302000 margin=609600
+  edge_band x=0 y=1651000 w=152400 h=1143000 fill=rgb(0,90,160)
+  1.1.0.0.0 Header x=609600 y=2594617 text font=Regular size=114300 w=508178 asc=82067 desc=23660 ink=gray(0) "First page"
+  1.2.0 Artifact x=609600 y=824548 line w=2590800 weight=3175 ink=gray(128)
+  1.2.1.0.0 Footer x=609600 y=648977 text font=Regular size=114300 w=292265 asc=82067 desc=23660 ink=gray(0) "Tab 1"
+  1.2.1.2.0 Footer x=2615756 y=648977 text font=Regular size=114300 w=298666 asc=82067 desc=23660 ink=gray(0) "Page "
+  1.2.1.2.1 Footer x=2914422 y=648977 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "1"
+  1.2.1.2.2 Footer x=2977973 y=648977 text font=Regular size=114300 w=158876 asc=82067 desc=23660 ink=gray(0) " of "
+  1.2.1.2.3 Footer x=3136849 y=648977 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "2"
+  1.0.0 Artifact x=612775 y=2200275 rect w=2584450 h=275590 fill=none stroke=gray(0)@6350
+  1.0.0.0 Paragraph x=666750 y=2302377 text font=Regular size=139700 w=854266 asc=100305 desc=28918 ink=gray(0) "Tab 1 sheet 1"
+page 2 section=1 label=2 size=3810000x3302000 margin=609600
+  edge_band x=3657600 y=1651000 w=152400 h=1143000 fill=rgb(0,90,160)
+  1.1.0.0.0 Header x=609600 y=2594617 text font=Regular size=114300 w=622479 asc=82067 desc=23660 ink=gray(0) "Example Co"
+  1.1.0.2.0 Header x=2730284 y=2594617 text font=Regular size=114300 w=470116 asc=82067 desc=23660 ink=gray(0) "Synthetic"
+  1.1.1 Artifact x=609600 y=2477453 line w=2590800 weight=3175 ink=gray(128)
+  1.2.0 Artifact x=609600 y=824548 line w=2590800 weight=3175 ink=gray(128)
+  1.2.1.0.0 Footer x=609600 y=648977 text font=Regular size=114300 w=292265 asc=82067 desc=23660 ink=gray(0) "Tab 1"
+  1.2.1.2.0 Footer x=2615756 y=648977 text font=Regular size=114300 w=298666 asc=82067 desc=23660 ink=gray(0) "Page "
+  1.2.1.2.1 Footer x=2914422 y=648977 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "2"
+  1.2.1.2.2 Footer x=2977973 y=648977 text font=Regular size=114300 w=158876 asc=82067 desc=23660 ink=gray(0) " of "
+  1.2.1.2.3 Footer x=3136849 y=648977 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "2"
+  1.0.2 Artifact x=612775 y=2120900 rect w=2584450 h=275590 fill=none stroke=gray(0)@6350
+  1.0.2.0 Paragraph x=666750 y=2223002 text font=Regular size=139700 w=854266 asc=100305 desc=28918 ink=gray(0) "Tab 1 sheet 2"
+page 3 section=2 label=1 size=3810000x3302000 margin=609600
+  edge_band x=0 y=1651000 w=152400 h=1143000 fill=rgb(0,90,160)
+  2.1.0.0.0 Header x=609600 y=2594617 text font=Regular size=114300 w=508178 asc=82067 desc=23660 ink=gray(0) "First page"
+  2.2.0 Artifact x=609600 y=824548 line w=2590800 weight=3175 ink=gray(128)
+  2.2.1.0.0 Footer x=609600 y=648977 text font=Regular size=114300 w=292265 asc=82067 desc=23660 ink=gray(0) "Tab 2"
+  2.2.1.2.0 Footer x=2615756 y=648977 text font=Regular size=114300 w=298666 asc=82067 desc=23660 ink=gray(0) "Page "
+  2.2.1.2.1 Footer x=2914422 y=648977 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "1"
+  2.2.1.2.2 Footer x=2977973 y=648977 text font=Regular size=114300 w=158876 asc=82067 desc=23660 ink=gray(0) " of "
+  2.2.1.2.3 Footer x=3136849 y=648977 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "3"
+  2.0.0 Artifact x=612775 y=2200275 rect w=2584450 h=275590 fill=none stroke=gray(0)@6350
+  2.0.0.0 Paragraph x=666750 y=2302377 text font=Regular size=139700 w=854266 asc=100305 desc=28918 ink=gray(0) "Tab 2 sheet 1"
+page 4 section=2 label=2 size=3810000x3302000 margin=609600
+  edge_band x=3657600 y=1651000 w=152400 h=1143000 fill=rgb(0,90,160)
+  2.1.0.0.0 Header x=609600 y=2594617 text font=Regular size=114300 w=622479 asc=82067 desc=23660 ink=gray(0) "Example Co"
+  2.1.0.2.0 Header x=2730284 y=2594617 text font=Regular size=114300 w=470116 asc=82067 desc=23660 ink=gray(0) "Synthetic"
+  2.1.1 Artifact x=609600 y=2477453 line w=2590800 weight=3175 ink=gray(128)
+  2.2.0 Artifact x=609600 y=824548 line w=2590800 weight=3175 ink=gray(128)
+  2.2.1.0.0 Footer x=609600 y=648977 text font=Regular size=114300 w=292265 asc=82067 desc=23660 ink=gray(0) "Tab 2"
+  2.2.1.2.0 Footer x=2615756 y=648977 text font=Regular size=114300 w=298666 asc=82067 desc=23660 ink=gray(0) "Page "
+  2.2.1.2.1 Footer x=2914422 y=648977 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "2"
+  2.2.1.2.2 Footer x=2977973 y=648977 text font=Regular size=114300 w=158876 asc=82067 desc=23660 ink=gray(0) " of "
+  2.2.1.2.3 Footer x=3136849 y=648977 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "3"
+  2.0.2 Artifact x=612775 y=2120900 rect w=2584450 h=275590 fill=none stroke=gray(0)@6350
+  2.0.2.0 Paragraph x=666750 y=2223002 text font=Regular size=139700 w=854266 asc=100305 desc=28918 ink=gray(0) "Tab 2 sheet 2"
+page 5 section=2 label=3 size=3810000x3302000 margin=609600
+  edge_band x=0 y=1651000 w=152400 h=1143000 fill=rgb(0,90,160)
+  2.1.0.0.0 Header x=609600 y=2594617 text font=Regular size=114300 w=622479 asc=82067 desc=23660 ink=gray(0) "Example Co"
+  2.1.0.2.0 Header x=2730284 y=2594617 text font=Regular size=114300 w=470116 asc=82067 desc=23660 ink=gray(0) "Synthetic"
+  2.1.1 Artifact x=609600 y=2477453 line w=2590800 weight=3175 ink=gray(128)
+  2.2.0 Artifact x=609600 y=824548 line w=2590800 weight=3175 ink=gray(128)
+  2.2.1.0.0 Footer x=609600 y=648977 text font=Regular size=114300 w=292265 asc=82067 desc=23660 ink=gray(0) "Tab 2"
+  2.2.1.2.0 Footer x=2615756 y=648977 text font=Regular size=114300 w=298666 asc=82067 desc=23660 ink=gray(0) "Page "
+  2.2.1.2.1 Footer x=2914422 y=648977 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "3"
+  2.2.1.2.2 Footer x=2977973 y=648977 text font=Regular size=114300 w=158876 asc=82067 desc=23660 ink=gray(0) " of "
+  2.2.1.2.3 Footer x=3136849 y=648977 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "3"
+  2.0.4 Artifact x=612775 y=2120900 rect w=2584450 h=275590 fill=none stroke=gray(0)@6350
+  2.0.4.0 Paragraph x=666750 y=2223002 text font=Regular size=139700 w=854266 asc=100305 desc=28918 ink=gray(0) "Tab 2 sheet 3"
+block 0.0.0 Paragraph
+block 0.0.1 Paragraph
+block 1.0.0 Paragraph
+block 1.0.2 Paragraph
+block 2.0.0 Paragraph
+block 2.0.2 Paragraph
+block 2.0.4 Paragraph
+dest "t1" page=2 x=666750 y=2342515
+dest "t2" page=5 x=666750 y=2342515

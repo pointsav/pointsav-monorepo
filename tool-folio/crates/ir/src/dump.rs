@@ -64,6 +64,7 @@ fn section(o: &mut String, s: &Section) {
             ),
         );
     }
+    edge_band_line(o, s);
     if s.different_first_page {
         line(o, 2, format_args!("different_first_page"));
     }
@@ -300,6 +301,7 @@ fn field(k: FieldKind) -> &'static str {
     match k {
         FieldKind::Page => "page",
         FieldKind::NumPages => "numpages",
+        FieldKind::PartPages => "partpages",
         FieldKind::Toc => "toc",
     }
 }
@@ -315,7 +317,35 @@ fn inlines(v: &[Inline]) -> String {
             Inline::Highlight(t) => format!("hl{t:?}"),
             Inline::FieldRef(k) => format!("field:{}", field(*k)),
             Inline::Blank(w) => format!("blank{}", w.raw()),
+            Inline::PageRef(a) => format!("pageref{a:?}"),
         })
         .collect();
     parts.join(" ")
+}
+
+/// A colour as `gray:<g>`, `rgb:<r>,<g>,<b>` or `cmyk:<c>,<m>,<y>,<k>`.
+fn ink_text(ink: tool_folio_core::Ink) -> String {
+    match ink {
+        tool_folio_core::Ink::Gray(g) => format!("gray:{g}"),
+        tool_folio_core::Ink::Rgb(r, g, b) => format!("rgb:{r},{g},{b}"),
+        tool_folio_core::Ink::Cmyk(c, m, y, k) => format!("cmyk:{c},{m},{y},{k}"),
+    }
+}
+
+/// The edge band line, only when the section has one.
+fn edge_band_line(o: &mut String, s: &Section) {
+    if let Some(b) = &s.edge_band {
+        line(
+            o,
+            2,
+            format_args!(
+                "edge_band side={:?} width={} top={} height={} ink={}",
+                b.side,
+                b.width.raw(),
+                b.top.raw(),
+                b.height.raw(),
+                ink_text(b.ink)
+            ),
+        );
+    }
 }

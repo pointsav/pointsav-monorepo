@@ -106,3 +106,119 @@ fn page_numbers_restart_per_section() {
     assert!(x.contains("<w:pgNumType w:start=\"1\"/><w:titlePg/></w:sectPr>"));
     assert!(well_formed(&x));
 }
+
+fn ref_para(name: &str) -> Block {
+    Block::Para(Para {
+        role: String::new(),
+        inlines: vec![
+            Inline::Text("Tab 3 page ".into()),
+            Inline::PageRef(name.into()),
+        ],
+        pagination: Pagination::default(),
+        align: None,
+    })
+}
+
+fn anchor_para(name: &str) -> Block {
+    Block::Para(Para {
+        role: String::new(),
+        inlines: vec![Inline::Text("Tab 3".into()), Inline::Anchor(name.into())],
+        pagination: Pagination::default(),
+        align: None,
+    })
+}
+
+// REQ: FOLIO-REQ-170
+#[test]
+fn a_part_total_is_a_sectionpages_field_that_asks_word_to_update() {
+    let mut s = Section::new(page(), vec![text_para("Example Co")]);
+    s.footer = vec![Block::Para(Para {
+        role: String::new(),
+        inlines: vec![
+            Inline::Text("Page ".into()),
+            Inline::FieldRef(FieldKind::Page),
+            Inline::Text(" of ".into()),
+            Inline::FieldRef(FieldKind::PartPages),
+        ],
+        pagination: Pagination::default(),
+        align: None,
+    })];
+    let b = render_docx(&doc(vec![s]), &Limits::default()).unwrap();
+    let footer = part(&b, "word/footer1.xml");
+    assert!(
+        footer.contains(
+            "<w:fldSimple w:instr=\" SECTIONPAGES \"><w:r><w:t>1</w:t></w:r></w:fldSimple>"
+        ),
+        "{footer}"
+    );
+    assert!(well_formed(&footer));
+    assert!(part(&b, "word/settings.xml").contains("updateFields"));
+    let b = render_docx(
+        &doc(vec![Section::new(
+            page(),
+            vec![Block::Field(FieldKind::PartPages)],
+        )]),
+        &Limits::default(),
+    )
+    .unwrap();
+    assert!(part(&b, "word/document.xml").contains(" SECTIONPAGES "));
+}
+
+// REQ: FOLIO-REQ-170
+#[test]
+fn a_page_reference_is_a_pageref_field_to_an_existing_bookmark() {
+    let d = doc(vec![Section::new(
+        page(),
+        vec![ref_para("tab3"), anchor_para("tab3")],
+    )]);
+    let b = render_docx(&d, &Limits::default()).unwrap();
+    let x = part(&b, "word/document.xml");
+    assert!(
+        x.contains(
+            "<w:fldSimple w:instr=\" PAGEREF tab3 \\h \"><w:r><w:t>1</w:t></w:r></w:fldSimple>"
+        ),
+        "{x}"
+    );
+    assert!(x.contains("w:name=\"tab3\""));
+    assert!(well_formed(&x));
+    assert!(part(&b, "word/settings.xml").contains("updateFields"));
+    let missing = doc(vec![Section::new(page(), vec![ref_para("tab3")])]);
+    assert!(render_docx(&missing, &Limits::default()).is_err());
+    let bad = doc(vec![Section::new(page(), vec![ref_para("3tab")])]);
+    assert!(render_docx(&bad, &Limits::default()).is_err());
+}
+
+// REQ: FOLIO-REQ-170
+#[test]
+fn a_count_field_in_any_header_or_footer_slot_asks_word_to_update() {
+    let field = |k: FieldKind| vec![Block::Field(k)];
+    // Each slot alone, with a per-part field and a document total: the first-page footer and
+    // header, the ordinary header and footer.
+    for k in [FieldKind::PartPages, FieldKind::NumPages] {
+        let slots: [fn(&mut Section, Vec<Block>); 4] = [
+            |s, b| s.first_footer = Some(b),
+            |s, b| s.first_header = b,
+            |s, b| s.footer = b,
+            |s, b| s.header = b,
+        ];
+        for (n, set) in slots.iter().enumerate() {
+            let mut s = Section::new(page(), vec![text_para("body")]);
+            s.different_first_page = true;
+            set(&mut s, field(k));
+            let b = render_docx(&doc(vec![s]), &Limits::default()).unwrap();
+            assert!(
+                part(&b, "word/settings.xml").contains("updateFields"),
+                "slot {n} with {k:?}"
+            );
+        }
+    }
+    // A page-number field alone in the first-page footer needs no refresh.
+    let mut s = Section::new(page(), vec![text_para("body")]);
+    s.different_first_page = true;
+    s.first_footer = Some(field(FieldKind::Page));
+    let b = render_docx(&doc(vec![s]), &Limits::default()).unwrap();
+    assert!(ZipArchive::parse(&b, &Limits::default())
+        .unwrap()
+        .find("word/settings.xml")
+        .is_none());
+}

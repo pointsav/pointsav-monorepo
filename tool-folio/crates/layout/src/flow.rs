@@ -193,6 +193,7 @@ fn build_cur(ctx: &Ctx<'_>, sec: Sec<'_>, label: u32, first: bool) -> Result<Cur
         label,
         items: Vec::new(),
         links: Vec::new(),
+        edge_band: None,
     };
     let own = first && s.different_first_page;
     let head = chrome(

@@ -10,8 +10,12 @@ publish = false
 description = "tool-folio facade: render(&Document, Target) -> Artifact"
 
 [dependencies]
+tool-folio-core = { path = "crates/core" }
+tool-folio-codec = { path = "crates/codec" }
 tool-folio-ir = { path = "crates/ir" }
 tool-folio-tokens = { path = "crates/tokens" }
+tool-folio-layout = { path = "crates/layout" }
+tool-folio-fonts-tinos = { path = "crates/fonts-tinos" }
 tool-folio-pdf = { path = "crates/pdf" }
 tool-folio-docx = { path = "crates/docx" }
 tool-folio-xlsx = { path = "crates/xlsx" }

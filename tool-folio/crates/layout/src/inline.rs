@@ -69,6 +69,7 @@ pub(crate) fn segs_of(
             }
             Inline::FieldRef(k) => field_seg(ic, *k, base, n)?,
             Inline::Blank(w) => Seg::blank(*w, base, n, StructRole::Artifact),
+            Inline::PageRef(name) => page_ref_seg(ic, name, base, n),
         };
         out.push(seg);
     }
@@ -88,6 +89,14 @@ pub(crate) fn field_seg(
             ctx.mark_num_pages();
             Ok(Seg::plain(ctx.num_pages.to_string(), base, node, ic.role))
         }
+        FieldKind::PartPages => {
+            let section = node
+                .path()
+                .first()
+                .map_or(0, |s| usize::try_from(*s).unwrap_or(usize::MAX));
+            let total = ctx.part_pages(section);
+            Ok(Seg::plain(total.to_string(), base, node, ic.role))
+        }
         FieldKind::Page => {
             if let Some(l) = ic.label {
                 return Ok(Seg::plain(l.to_string(), base, node, ic.role));
@@ -103,6 +112,14 @@ pub(crate) fn field_seg(
             "table of contents inside a paragraph",
         )),
     }
+}
+
+/// A page reference as a segment: the label of the anchor's page as the previous pass found it, or
+/// `0` while it is not known yet (a later pass replaces it; an anchor that is never placed is an
+/// error once the passes settle).
+fn page_ref_seg(ic: &InlineCx<'_>, name: &str, base: Style, node: NodeId) -> Seg {
+    let label = ic.ctx.anchor_page(name).unwrap_or(0);
+    Seg::plain(label.to_string(), base, node, ic.role)
 }
 
 /// The text of a table cell as one segment.

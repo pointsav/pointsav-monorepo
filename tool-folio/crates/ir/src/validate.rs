@@ -4,8 +4,8 @@
 //! IR validation. Backends call [`validate`] first and may then assume every invariant here.
 
 use crate::model::{
-    Align, Block, Body, Cell, CellValue, Document, Heading, Image, Inline, Margins, Meta,
-    PageSetup, Row, RowRole, Section, Sheet, Table,
+    Align, Block, Body, Cell, CellValue, Document, EdgeBand, EdgeSide, Heading, Image, Inline,
+    Margins, Meta, PageSetup, Row, RowRole, Section, Sheet, Table,
 };
 use tool_folio_core::{Emu, FolioError, Limits, Result, EMU_PER_INCH, EMU_PER_POINT};
 
@@ -155,8 +155,34 @@ fn check_margins(m: &Margins, p: &PageSetup) -> Result<()> {
     Ok(())
 }
 
+/// An edge band: a positive width no wider than the margin it sits in (both side margins for the
+/// outer edge), a top at or below the top of the page and a positive height that ends on the page.
+fn check_edge_band(s: &Section, band: &EdgeBand) -> Result<()> {
+    let m = s.margins();
+    let room = match band.side {
+        EdgeSide::Right => m.right,
+        EdgeSide::Left => m.left,
+        EdgeSide::Outer => m.left.min(m.right),
+    };
+    if band.width <= Emu::ZERO || band.height <= Emu::ZERO || band.top < Emu::ZERO {
+        return Err(FolioError::Invalid("edge band size out of range"));
+    }
+    if band.top.checked_add(band.height)? > s.page.height {
+        return Err(FolioError::Invalid("edge band runs off the page"));
+    }
+    if band.width > room {
+        return Err(FolioError::Invalid(
+            "edge band is wider than the margin it sits in",
+        ));
+    }
+    Ok(())
+}
+
 fn check_section(s: &Section, limits: &Limits, cells: &mut usize) -> Result<()> {
     check_page(s)?;
+    if let Some(band) = &s.edge_band {
+        check_edge_band(s, band)?;
+    }
     let content = s.margins().text_width(s.page.width)?;
     for b in s
         .blocks
@@ -211,8 +237,12 @@ fn check_blank(w: Emu) -> Result<()> {
 
 fn check_inlines(items: &[Inline]) -> Result<()> {
     for i in items {
-        if let Inline::Blank(w) = i {
-            check_blank(*w)?;
+        match i {
+            Inline::Blank(w) => check_blank(*w)?,
+            Inline::PageRef(name) if name.is_empty() => {
+                return Err(FolioError::Invalid("page reference names no anchor"));
+            }
+            _ => {}
         }
     }
     Ok(())

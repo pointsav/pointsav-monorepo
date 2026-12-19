@@ -14,6 +14,7 @@ name = "folio-xtask"
 path = "src/main.rs"
 
 [dependencies]
+tool-folio = { path = ".." }
 tool-folio-calc = { path = "../crates/calc" }
 tool-folio-codec = { path = "../crates/codec" }
 tool-folio-core = { path = "../crates/core" }
@@ -21,6 +22,7 @@ tool-folio-font = { path = "../crates/font" }
 tool-folio-html = { path = "../crates/html" }
 tool-folio-ir = { path = "../crates/ir" }
 tool-folio-layout = { path = "../crates/layout" }
+tool-folio-pdf = { path = "../crates/pdf" }
 
 [lints.rust]
 unsafe_code = "forbid"

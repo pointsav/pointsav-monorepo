@@ -111,12 +111,13 @@ fn write_docx(
     zip.finish()
 }
 
-/// True when the document has a total-page (`NUMPAGES`) field anywhere: in a block, in a paragraph, in a header or in a footer.
+/// True when the document has a total-page (`NUMPAGES`), part-total (`SECTIONPAGES`) or page-reference
+/// (`PAGEREF`) field anywhere: in a block, in a paragraph, in a header or in a footer.
 fn uses_page_count(doc: &Document) -> bool {
     use tool_folio_ir::{Block, Body, FieldKind, Inline};
     fn in_blocks(blocks: &[Block]) -> bool {
         blocks.iter().any(|b| match b {
-            Block::Field(k) => *k == FieldKind::NumPages,
+            Block::Field(k) => matches!(k, FieldKind::NumPages | FieldKind::PartPages),
             Block::Para(p) => p.inlines.iter().any(is_count),
             Block::Heading(h) => h.inlines.iter().any(is_count),
             Block::List(l) => l.items.iter().any(|i| i.iter().any(is_count)),
@@ -127,7 +128,10 @@ fn uses_page_count(doc: &Document) -> bool {
         })
     }
     fn is_count(i: &Inline) -> bool {
-        matches!(i, Inline::FieldRef(FieldKind::NumPages))
+        matches!(
+            i,
+            Inline::FieldRef(FieldKind::NumPages | FieldKind::PartPages) | Inline::PageRef(_)
+        )
     }
     match &doc.body {
         Body::Flow(sections) => sections.iter().any(|s| {

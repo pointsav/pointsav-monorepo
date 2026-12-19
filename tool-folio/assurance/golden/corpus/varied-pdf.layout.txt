@@ -1,0 +1,108 @@
+pagetree pages=4 substituted=0
+page 0 section=0 label=1 size=3810000x5080000 margin=457200
+  margins top=508000 right=381000 bottom=558800 left=635000
+  edge_band x=0 y=3810000 w=127000 h=1016000 fill=gray(60)
+  0.2.0.0 Footer x=635000 y=598177 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "1"
+  0.2.0.1 Footer x=698551 y=598177 text font=Regular size=114300 w=95325 asc=82067 desc=23660 ink=gray(0) " / "
+  0.2.0.2 Footer x=793876 y=598177 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "4"
+  0.0.0.0 Heading1 x=635000 y=4311244 text font=Bold size=304800 w=2472843 asc=218846 desc=63094 ink=gray(0) "Varied document"
+  0.0.1.0 Link x=635000 y=4010527 text font=Regular size=139700 w=1055991 asc=100305 desc=28918 ink=gray(0) "Varied document"
+  0.0.1.0 Artifact x=1747047 y=4010527 text font=Regular size=139700 w=1553480 asc=100305 desc=28918 ink=gray(0) "........................................"
+  0.0.1.0 Link x=3351327 y=4010527 text font=Regular size=139700 w=77673 asc=100305 desc=28918 ink=gray(0) "1"
+  0.0.1.1 Link x=787400 y=3817487 text font=Regular size=139700 w=799781 asc=100305 desc=28918 ink=gray(0) "Second level"
+  0.0.1.1 Artifact x=1669373 y=3817487 text font=Regular size=139700 w=1631154 asc=100305 desc=28918 ink=gray(0) ".........................................."
+  0.0.1.1 Link x=3351327 y=3817487 text font=Regular size=139700 w=77673 asc=100305 desc=28918 ink=gray(0) "2"
+  0.0.1.2 Link x=939800 y=3624447 text font=Regular size=139700 w=644295 asc=100305 desc=28918 ink=gray(0) "Third level"
+  0.0.1.2 Artifact x=1669373 y=3624447 text font=Regular size=139700 w=1631154 asc=100305 desc=28918 ink=gray(0) ".........................................."
+  0.0.1.2 Link x=3351327 y=3624447 text font=Regular size=139700 w=77673 asc=100305 desc=28918 ink=gray(0) "2"
+  0.0.1.3 Link x=1092200 y=3431407 text font=Regular size=139700 w=729792 asc=100305 desc=28918 ink=gray(0) "Fourth level"
+  0.0.1.3 Artifact x=1902395 y=3431407 text font=Regular size=139700 w=1398132 asc=100305 desc=28918 ink=gray(0) "...................................."
+  0.0.1.3 Link x=3351327 y=3431407 text font=Regular size=139700 w=77673 asc=100305 desc=28918 ink=gray(0) "2"
+  0.0.1.4 Link x=1244600 y=3238367 text font=Regular size=139700 w=597776 asc=100305 desc=28918 ink=gray(0) "Fifth level"
+  0.0.1.4 Artifact x=1902395 y=3238367 text font=Regular size=139700 w=1398132 asc=100305 desc=28918 ink=gray(0) "...................................."
+  0.0.1.4 Link x=3351327 y=3238367 text font=Regular size=139700 w=77673 asc=100305 desc=28918 ink=gray(0) "2"
+  0.0.1.5 Link x=1397000 y=3045327 text font=Regular size=139700 w=636612 asc=100305 desc=28918 ink=gray(0) "Sixth level"
+  0.0.1.5 Artifact x=2096580 y=3045327 text font=Regular size=139700 w=1203947 asc=100305 desc=28918 ink=gray(0) "..............................."
+  0.0.1.5 Link x=3351327 y=3045327 text font=Regular size=139700 w=77673 asc=100305 desc=28918 ink=gray(0) "2"
+  0.0.1.6 Link x=787400 y=2852287 text font=Regular size=139700 w=1048169 asc=100305 desc=28918 ink=gray(0) "Back to level two"
+  0.0.1.6 Artifact x=1902395 y=2852287 text font=Regular size=139700 w=1398132 asc=100305 desc=28918 ink=gray(0) "...................................."
+  0.0.1.6 Link x=3351327 y=2852287 text font=Regular size=139700 w=77673 asc=100305 desc=28918 ink=gray(0) "4"
+  0.0.1.0 link x=635000 y=3981609 w=1055991 h=129223 named "folio-toc-0-0"
+  0.0.1.0 link x=1690991 y=3981609 w=1738009 h=129223 named "folio-toc-0-0"
+  0.0.1.1 link x=787400 y=3788569 w=799781 h=129223 named "folio-toc-0-2"
+  0.0.1.1 link x=1587181 y=3788569 w=1841819 h=129223 named "folio-toc-0-2"
+  0.0.1.2 link x=939800 y=3595529 w=644295 h=129223 named "folio-toc-0-3"
+  0.0.1.2 link x=1584095 y=3595529 w=1844905 h=129223 named "folio-toc-0-3"
+  0.0.1.3 link x=1092200 y=3402489 w=729792 h=129223 named "folio-toc-0-4"
+  0.0.1.3 link x=1821992 y=3402489 w=1607008 h=129223 named "folio-toc-0-4"
+  0.0.1.4 link x=1244600 y=3209449 w=597776 h=129223 named "folio-toc-0-5"
+  0.0.1.4 link x=1842376 y=3209449 w=1586624 h=129223 named "folio-toc-0-5"
+  0.0.1.5 link x=1397000 y=3016409 w=636612 h=129223 named "folio-toc-0-6"
+  0.0.1.5 link x=2033612 y=3016409 w=1395388 h=129223 named "folio-toc-0-6"
+  0.0.1.6 link x=787400 y=2823369 w=1048169 h=129223 named "folio-toc-0-14"
+  0.0.1.6 link x=1835569 y=2823369 w=1593431 h=129223 named "folio-toc-0-14"
+page 1 section=0 label=2 size=3810000x5080000 margin=457200
+  margins top=508000 right=381000 bottom=558800 left=635000
+  edge_band x=0 y=3810000 w=127000 h=1016000 fill=gray(60)
+  0.2.0.0 Footer x=635000 y=598177 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "2"
+  0.2.0.1 Footer x=698551 y=598177 text font=Regular size=114300 w=95325 asc=82067 desc=23660 ink=gray(0) " / "
+  0.2.0.2 Footer x=793876 y=598177 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "4"
+  0.0.2.0 Heading2 x=635000 y=4354703 text font=Bold size=254000 w=1552956 asc=182372 desc=52578 ink=gray(0) "Second level"
+  0.0.3.0 Heading3 x=635000 y=3864762 text font=Bold size=203200 w=1016407 asc=145898 desc=42062 ink=gray(0) "Third level"
+  0.0.4.0 Heading4 x=635000 y=3414053 text font=Bold size=177800 w=1007770 asc=127660 desc=36805 ink=gray(0) "Fourth level"
+  0.0.5.0 Heading5 x=635000 y=2993822 text font=Bold size=152400 w=711400 asc=109423 desc=31547 ink=gray(0) "Fifth level"
+  0.0.6.0 Heading6 x=635000 y=2593207 text font=Bold size=139700 w=691097 asc=100305 desc=28918 ink=gray(0) "Sixth level"
+  0.0.7.0 Paragraph x=635000 y=2349367 text font=Regular size=139700 w=450253 asc=100305 desc=28918 ink=gray(0) "Name: "
+  0.0.7.1 Artifact x=1085253 y=2335397 line w=1143000 weight=6985 ink=gray(0)
+  0.0.7.2 Paragraph x=2228253 y=2349367 text font=Regular size=139700 w=388367 asc=100305 desc=28918 ink=gray(0) " date: "
+  0.0.7.3 Artifact x=2616620 y=2335397 line w=762000 weight=6985 ink=gray(0)
+  0.0.9.0 Paragraph x=635000 y=1937887 text font=Regular size=139700 w=1389876 asc=100305 desc=28918 ink=gray(0) "Text after a line break."
+  0.0.10 Artifact x=635000 y=1807210 line w=2794000 weight=12700 ink=gray(128)
+  0.0.11.0.0 Artifact x=638175 y=1483995 rect w=1390650 h=237490 fill=gray(230) stroke=gray(128)@6350
+  0.0.11.0.0 TableCell x=673100 y=1567047 text font=Bold size=139700 w=326061 asc=100305 desc=28918 ink=gray(0) "Field"
+  0.0.11.0.1 Artifact x=2035175 y=1483995 rect w=1390650 h=237490 fill=gray(230) stroke=gray(128)@6350
+  0.0.11.0.1 TableCell x=2070100 y=1567047 text font=Bold size=139700 w=357073 asc=100305 desc=28918 ink=gray(0) "Entry"
+  0.0.11.1.0 Artifact x=638175 y=1240155 rect w=1390650 h=237490 fill=none stroke=gray(128)@6350
+  0.0.11.1.0 TableCell x=673100 y=1323207 text font=Regular size=139700 w=434885 asc=100305 desc=28918 ink=gray(0) "Signed"
+  0.0.11.1.1 Artifact x=2035175 y=1240155 rect w=1390650 h=237490 fill=none stroke=gray(128)@6350
+  0.0.11.1.1 Artifact x=2070100 y=1309237 line w=914400 weight=6985 ink=gray(0)
+  0.0.11.2.0 Artifact x=638175 y=996315 rect w=1390650 h=237490 fill=none stroke=gray(128)@6350
+  0.0.11.2.0 TableCell x=673100 y=1079367 text font=Regular size=139700 w=279539 asc=100305 desc=28918 ink=gray(0) "Paid"
+  0.0.11.2.1 Artifact x=2035175 y=996315 rect w=1390650 h=237490 fill=none stroke=gray(128)@6350
+  0.0.11.2.1 TableCell x=2070100 y=1079367 text font=Regular size=139700 w=240703 asc=100305 desc=28918 ink=gray(0) "true"
+page 2 section=0 label=3 size=3810000x5080000 margin=457200
+  margins top=508000 right=381000 bottom=558800 left=635000
+  edge_band x=0 y=3810000 w=127000 h=1016000 fill=gray(60)
+  0.2.0.0 Footer x=635000 y=598177 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "3"
+  0.2.0.1 Footer x=698551 y=598177 text font=Regular size=114300 w=95325 asc=82067 desc=23660 ink=gray(0) " / "
+  0.2.0.2 Footer x=793876 y=598177 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "4"
+  0.0.12 Figure x=635000 y=4165600 image src=0 w=812800 h=406400 alt="A synthetic photograph"
+page 3 section=0 label=4 size=3810000x5080000 margin=457200
+  margins top=508000 right=381000 bottom=558800 left=635000
+  edge_band x=0 y=3810000 w=127000 h=1016000 fill=gray(60)
+  0.2.0.0 Footer x=635000 y=598177 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "4"
+  0.2.0.1 Footer x=698551 y=598177 text font=Regular size=114300 w=95325 asc=82067 desc=23660 ink=gray(0) " / "
+  0.2.0.2 Footer x=793876 y=598177 text font=Regular size=114300 w=63551 asc=82067 desc=23660 ink=gray(0) "4"
+  0.0.14.0 Heading2 x=635000 y=4354703 text font=Bold size=254000 w=2060956 asc=182372 desc=52578 ink=gray(0) "Back to level two"
+  0.0.15.0 Paragraph x=635000 y=4071487 text font=Regular size=139700 w=2671203 asc=100305 desc=28918 ink=gray(0) "The last paragraph of the varied document."
+image 0 Jpeg bytes=663 sha256=9a1abb7c4214db35731e4f3d06fc5f6285bc2b1b5abdee2d286252ff2c0c616d
+block 0.0.0 Heading1
+block 0.0.1 Toc
+block 0.0.2 Heading2
+block 0.0.3 Heading3
+block 0.0.4 Heading4
+block 0.0.5 Heading5
+block 0.0.6 Heading6
+block 0.0.7 Paragraph
+block 0.0.9 Paragraph
+block 0.0.11 Table header_rows=1 spans=[[1, 1], [1, 1], [1, 1]]
+block 0.0.12 Image
+block 0.0.14 Heading2
+block 0.0.15 Paragraph
+dest "folio-toc-0-0" page=0 x=635000 y=4572000
+dest "folio-toc-0-2" page=1 x=635000 y=4572000
+dest "folio-toc-0-3" page=1 x=635000 y=4038600
+dest "folio-toc-0-4" page=1 x=635000 y=3566160
+dest "folio-toc-0-5" page=1 x=635000 y=3124200
+dest "folio-toc-0-6" page=1 x=635000 y=2712720
+dest "folio-toc-0-14" page=3 x=635000 y=4572000

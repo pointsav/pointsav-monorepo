@@ -120,7 +120,7 @@ pub(crate) fn plain(inlines: &[Inline]) -> String {
         match i {
             Inline::Text(t) | Inline::Highlight(t) => s.push_str(t),
             Inline::Run { text, .. } | Inline::Link { text, .. } => s.push_str(text),
-            Inline::Anchor(_) | Inline::FieldRef(_) | Inline::Blank(_) => {}
+            Inline::Anchor(_) | Inline::FieldRef(_) | Inline::PageRef(_) | Inline::Blank(_) => {}
         }
     }
     s

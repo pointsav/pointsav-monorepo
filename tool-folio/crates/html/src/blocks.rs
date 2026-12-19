@@ -75,7 +75,7 @@ fn block(cx: &mut Cx<'_>, out: &mut Out, b: &Block) -> Result<()> {
         Block::Table(t) => table(cx, out, t),
         Block::Image(i) => image(cx, out, i),
         Block::Field(FieldKind::Toc) => toc(cx, out),
-        Block::Field(FieldKind::Page | FieldKind::NumPages) => Ok(()),
+        Block::Field(FieldKind::Page | FieldKind::NumPages | FieldKind::PartPages) => Ok(()),
         Block::Spacer(h) => spacer(cx, out, *h),
         Block::Rule(w) => rule(cx, out, *w),
         Block::Slots(sl) => slots(cx, out, sl),

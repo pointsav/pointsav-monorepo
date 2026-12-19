@@ -334,3 +334,33 @@ fn anchor_ids_are_unique_and_links_reach_the_first_and_the_headings() {
     assert_ne!(common::render(&doc(vec![Block::Para(anchor("x~2"))])), html);
     assert!(common::render(&doc(vec![Block::Para(anchor("x~2"))])).contains("id=\"a-x_7e2\""));
 }
+
+// REQ: FOLIO-REQ-171
+#[test]
+fn part_totals_and_page_references_are_omitted_and_noted() {
+    let d = doc(vec![
+        Block::Para(Para {
+            role: String::new(),
+            inlines: vec![
+                Inline::Text("Tab 3 page ".into()),
+                Inline::PageRef("tab3".into()),
+                Inline::Anchor("tab3".into()),
+            ],
+            pagination: Pagination::default(),
+            align: None,
+        }),
+        Block::Field(FieldKind::PartPages),
+    ]);
+    let html = render(&d);
+    check_structure(&html).unwrap();
+    assert_eq!(
+        body_of(&html),
+        "<section class=\"sec\">\n<p>Tab 3 page<a id=\"a-tab3\"></a></p>\n</section>\n"
+    );
+    let (_, notes) =
+        render_html_with_notes(&d, &Theme::standard(), &RenderOptions::default()).unwrap();
+    assert!(
+        notes.iter().any(|n| n.contains("no pages in HTML")),
+        "{notes:?}"
+    );
+}

@@ -1,0 +1,28 @@
+document title="Statement" author="Synthetic" date=2026-01-01 lang=en
+  section width=3810000 height=5080000 margin=457200
+    footer
+    para role="" [t"p. " field:page t" of " field:numpages]
+    heading level=1 [t"Statement of position"]
+    para role="strong" [t"Plain, " run("bold")"bold" t" and " hl"highlighted" link("https://example.org/a")" a link" anchor"here"]
+    list numbering=1 ordered=true
+      item [t"first item"]
+      item [t"second item"]
+    list numbering=2 ordered=false
+      item [t"a bullet"]
+      item [t"another bullet"]
+    rule Medium
+    spacer 76200
+    table columns=3 repeat_header_rows=1 rules_from_col=1
+      column 0 width=percent 5000 align=content
+      column 1 width=percent 2000 align=center
+      column 2 width=auto align=right
+      row split=true role=banner | text "Item" span=1 role="" | text "Due" span=1 role="" | text "Amount" span=1 role=""
+      row split=true role=opening | text "Opening" span=1 role="" | empty span=1 role="" | num 100.00 span=1 role=""
+      row split=true | text "Widgets" span=1 role="" | date 2026-01-31 span=1 role="" | num 1234.50 span=1 role=""
+      row split=true | text "A spanning caption" span=2 role="" | num -36.00 span=1 role=""
+      row split=true role=subtotal | text "Subtotal" span=1 role="" | empty span=1 role="" | num 1298.50 span=1 role=""
+      row split=true role=total | text "Total" span=1 role="" | empty span=1 role="" | num 1298.50 span=1 role=""
+    image format=Png bytes=114 width=Some(609600) height=Some(609600) decorative=false alt="A synthetic mark"
+    break Page
+    heading level=2 [t"Notes"]
+    para role="" [t"A closing paragraph of invented text, long enough to wrap onto a second line of the page."]

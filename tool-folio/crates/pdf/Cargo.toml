@@ -12,6 +12,7 @@ description = "tool-folio L4: deterministic low-level PDF writer"
 [dependencies]
 tool-folio-core = { path = "../core" }
 tool-folio-codec = { path = "../codec" }
+tool-folio-draw = { path = "../draw" }
 tool-folio-font = { path = "../font" }
 tool-folio-ir = { path = "../ir" }
 tool-folio-layout = { path = "../layout" }

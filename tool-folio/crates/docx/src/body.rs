@@ -196,9 +196,23 @@ pub(crate) fn inlines(out: &mut String, v: &[Inline], cx: &mut Ctx) -> Result<()
                 write!(out, "<w:bookmarkStart w:id=\"{id}\" w:name=\"{name}\"/><w:bookmarkEnd w:id=\"{id}\"/>").ok();
             }
             Inline::FieldRef(k) => field(out, *k),
+            Inline::PageRef(name) => page_ref(out, name, cx)?,
             Inline::Blank(w) => blank_runs(out, *w)?,
         }
     }
+    Ok(())
+}
+
+/// A `PAGEREF` field to a bookmark, with a cached `1` until Word updates it. The bookmark must
+/// exist, as for an internal link.
+fn page_ref(out: &mut String, name: &str, cx: &mut Ctx) -> Result<()> {
+    check_bookmark(name)?;
+    cx.anchor_links.push(name.to_string());
+    write!(
+        out,
+        "<w:fldSimple w:instr=\" PAGEREF {name} \\h \"><w:r><w:t>1</w:t></w:r></w:fldSimple>"
+    )
+    .ok();
     Ok(())
 }
 
@@ -262,6 +276,7 @@ fn field(out: &mut String, k: FieldKind) {
     let (instr, cached) = match k {
         FieldKind::Page => (" PAGE ", "1"),
         FieldKind::NumPages => (" NUMPAGES ", "1"),
+        FieldKind::PartPages => (" SECTIONPAGES ", "1"),
         FieldKind::Toc => (
             " TOC \\o &quot;1-3&quot; \\h ",
             "Update this field to build the table of contents.",

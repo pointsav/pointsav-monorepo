@@ -7,7 +7,7 @@ Levels: L1 text, L2 geometry, L3 XML skeleton, L4 pixel.
 |---|---|---|---|
 | 001 | T, G | L1 | `determinism` |
 | 002 | I, T | n/a | clippy deny set, review |
-| 003 | T | bytes | `determinism` (debug vs release, cross-host) |
+| 003 | T | bytes | `determinism` on a second host against the same table: **UNVERIFIED** (only one host has run it; recipe in `assurance/README.md`) |
 | 004 | T, F, I | n/a | tests, `cargo xtask fuzz` (codec parsers done; font and PDF reader to add), REVIEW-LOG |
 | 005 | T | n/a | tests at limit and limit+1 |
 | 006 | T | n/a | tests |
@@ -113,3 +113,31 @@ Levels: L1 text, L2 geometry, L3 XML skeleton, L4 pixel.
 | 160 | T | n/a | `crates/calc/tests/verify.rs` (18-function ledger clean, one wrong cache per function flagged, chains, errors as text, missing and duplicate cells) |
 | 161 | T, F | n/a | `crates/calc/tests/bounds.rs` (cycles, 100 000-cell chains, huge ranges, depth, nodes, work, text growth, malformed text), `cargo xtask fuzz` formula kind (`--iters 3000 --seed 3`: 123 000 mutants of 41 seeds, none panicked; the formula seeds are 4 of the 41) |
 | 162 | T | bytes | `crates/conform/tests/formulas.rs`, `crates/conform/tests/baseline.rs` (existing pins unchanged) |
+| 163 | T, I | bytes | `tests/facade.rs` (each target on a synthetic document: `%PDF-` header, `word/document.xml`, HTML text, `xl/workbook.xml`, CSV rows), offline consumer build outside the repository (`CONSUMING.md` section 3) |
+| 164 | T | n/a | `tests/facade.rs` (every wrong body/target pair, bad sheet index, bad date, file-size limit) |
+| 165 | T | bytes | `tests/facade.rs` (two renders of the same call equal, five targets, default and non-default options; equality of repeated renders is what is proved, not the absence of clock or environment reads) |
+| 166 | T | bytes | `tests/facade.rs` (facade bytes and notes equal the backend's for all five targets with default and non-default limits, all three font choices, PDF options, style map, CSV sheet 1, a non-default theme, Store level and CSV BOM, each shown to change the bytes; Options.limits replaces pdf.limits; a limit reaches every backend; Error::Fonts, Display and source), `crates/conform/tests/baseline.rs` (existing pins unchanged) |
+| 167 | T | n/a | `crates/ir/tests/parts.rs` |
+| 168 | T | L2 | `crates/layout/tests/parts.rs` (per-part totals, an empty restarting section starts no part), `crates/layout/src/lib.rs` (unit test) |
+| 169 | T | L2 | `crates/layout/tests/parts.rs` |
+| 170 | T | L3 | `crates/docx/tests/fields.rs` (every header and footer slot asks Word to update), `crates/ir/tests/parts.rs` (SECTIONPAGES loss note); Word not available, cached `1` until fields update |
+| 171 | T | n/a | `crates/html/tests/blocks.rs` (page reference dropped without a dangling space) |
+| 172 | T | L1, L3 | `crates/conform/tests/parts.rs` |
+| 173 | T | bytes | `crates/conform/tests/baseline.rs` (existing pins unchanged), `crates/layout/tests/parts.rs` |
+| 174 | T | n/a | `crates/ir/tests/edge_band.rs` |
+| 175 | T | L2 | `crates/draw/src/lib.rs`, `crates/conform/tests/edge_band.rs`, `crates/pdf/tests/edge_band.rs`; `Outer` after a merge follows the part's own page index (documented, not corrected) |
+| 176 | T | L1 | `crates/pdf/tests/edge_band.rs`, `tests/facade.rs` (fill rectangle operands and colour) |
+| 177 | T | bytes | `crates/conform/tests/edge_band.rs`, `crates/conform/tests/baseline.rs` (existing pins unchanged) |
+| 178 | T | n/a | `crates/ir/tests/edge_band.rs`, `crates/conform/tests/edge_band.rs` |
+| 179 | T, I | L1 | `crates/pdf/tests/merge.rs` (page labels with offsets); poppler and Ghostscript once on merged files (project-source), pypdf also run by custody |
+| 180 | T, F | n/a | `crates/pdf/tests/merge.rs` (forged files with a recomputed `/ID`, aggregate size and the limits), `crates/pdf/src/objects.rs`; the trailer `/ID` is a checksum against accidental damage only, not authentication: the structural parse is the gate |
+| 181 | T, I | L1 | `crates/pdf/tests/merge.rs` (outline, grouping above 8191 pages); poppler and Ghostscript once, pypdf also run by custody |
+| 182 | T | L1 | `crates/pdf/tests/merge.rs` |
+| 183 | T | L1 | `crates/pdf/tests/merge.rs` |
+| 184 | T | L1 | `crates/pdf/tests/merge.rs` |
+| 185 | F, T | n/a | `cargo xtask fuzz` (pdf kind), `crates/pdf/tests/merge.rs` |
+| 186 | T | bytes | `cargo xtask determinism` (two renders in process), `xtask/src/determinism.rs` tests |
+| 187 | T | bytes | `cargo xtask determinism` and `cargo test --workspace`, each in debug and in release, against `assurance/golden/determinism.tsv`. Runbook for the release half: `cargo run --release -p tool-folio-xtask -- all` and `cargo test --workspace --release`; `cargo xtask all` alone is debug only and prints a note saying so |
+| 188 | T | n/a | `xtask/src/determinism.rs` tests (negative rows, malformed table, target coverage, `run` against a temporary root) |
+| 189 | G | L1, L2 | `cargo xtask golden` against `assurance/golden/corpus/` (10 files); `xtask/src/golden.rs` tests, including `the_committed_goldens_match_a_fresh_render` |
+| 190 | T | bytes | the 26-row table `assurance/golden/determinism.tsv`; `cargo xtask determinism`; `xtask/src/corpus.rs` test |

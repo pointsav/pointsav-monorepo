@@ -5,7 +5,7 @@
 //! (task F5.5). Fonts are registered from the `Fonts` of the layout, so the faces that measured
 //! the text are the faces that draw it.
 
-use crate::content::Content;
+use crate::content::{ArtifactKind, Content};
 use crate::doc::PdfDoc;
 use crate::image::ImageId;
 use crate::nav::{validate_uri, Bookmark, Dest, Info, Link, LinkTarget, Rect};
@@ -268,6 +268,7 @@ fn draw_page(
 ) -> Result<Content> {
     let mut c = Content::new();
     let mut fill: Option<Ink> = None;
+    draw_band(&mut c, page, tags.is_some())?;
     for it in &page.items {
         // A rectangle with neither fill nor stroke draws nothing, so it gets no marked content either (an
         // empty artifact sequence would only be noise in the stream). Tagging still hears of it: a table
@@ -321,6 +322,22 @@ fn draw_page(
         }
     }
     Ok(c)
+}
+
+/// The tab edge (REQ-176), painted first, under everything, as a plain artifact in tagged output so it
+/// never enters the structure tree. A page without a band writes nothing.
+fn draw_band(c: &mut Content, page: &Page, tagged: bool) -> Result<()> {
+    let Some(band) = &page.edge_band else {
+        return Ok(());
+    };
+    if tagged {
+        c.begin_artifact(ArtifactKind::Plain)?;
+    }
+    c.fill_rect(band)?;
+    if tagged {
+        c.end_marked()?;
+    }
+    Ok(())
 }
 
 fn draw_text(
