@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
+
+[package]
+name = "tool-flatfile-core"
+version = "0.1.0"
+edition = "2021"
+description = "The bottom of the flat-file tools: error, strict CSV, spans, the file tree, the walk, a std-only SHA-256, and the byte-cap helpers for decoders. Zero dependencies. Moved unchanged out of tool-precedent-core and tool-precedent-code."
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+
+[lib]
+name = "tool_flatfile_core"
+path = "src/lib.rs"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+pedantic = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"

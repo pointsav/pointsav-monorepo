@@ -52,6 +52,9 @@ fn wanted(name: &str, exts: &[&str]) -> bool {
 }
 
 /// Walk `dir` (a path relative to the root; `""` or `"."` means the root itself).
+///
+/// # Errors
+/// The start folder cannot be resolved inside the root.
 pub fn walk(root: &Root, dir: &str, opts: &Opts) -> Result<Walked> {
     let start = if dir.is_empty() || dir == "." {
         root.base().to_path_buf()
@@ -70,12 +73,9 @@ pub fn walk(root: &Root, dir: &str, opts: &Opts) -> Result<Walked> {
     let mut out = Walked::default();
     let mut stack = vec![(start, 0usize)];
     while let Some((d, depth)) = stack.pop() {
-        let entries = match fs::read_dir(&d) {
-            Ok(e) => e,
-            Err(_) => {
-                out.skipped.push(format!("{}/", rel(&d)));
-                continue;
-            }
+        let Ok(entries) = fs::read_dir(&d) else {
+            out.skipped.push(format!("{}/", rel(&d)));
+            continue;
         };
         for e in entries {
             let Ok(e) = e else {

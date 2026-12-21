@@ -38,6 +38,7 @@ members = [
     "tool-typeset",
     "app-privategit-workbench",
     "tool-keyplan",
+    "tool-flatfile-core",
     "tool-precedent-core",
     "tool-precedent-drawings",
     "tool-precedent-schedule",

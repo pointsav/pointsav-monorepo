@@ -3,13 +3,12 @@
 //! tool-precedent-core: the generic shard. Zero dependencies.
 //! Commands: changes-add, changes, versions, terms, terms-add, draws, draw-add, apply, catalog, registry, shared-hash.
 #![forbid(unsafe_code)]
+pub use tool_flatfile_core::{csv, error, span, tree, walk};
 pub mod adr07;
 pub mod catalog;
 pub mod changes;
 pub mod commands;
-pub mod csv;
 pub mod draws;
-pub mod error;
 pub mod fence;
 pub mod find;
 pub mod fuzz;
@@ -17,13 +16,10 @@ pub mod language;
 pub mod lineage;
 pub mod prose;
 pub mod registry;
-pub mod span;
 pub mod store;
 pub mod survey;
 pub mod terms;
-pub mod tree;
 pub mod versions;
-pub mod walk;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -481,7 +477,6 @@ fn cmd_find(rest: &[String], root: &Path) -> ExitCode {
 pub fn shared_hashes() -> Vec<(&'static str, String)> {
     vec![
         ("changes.rs", fence::hash(include_str!("changes.rs"))),
-        ("csv.rs", fence::hash(include_str!("csv.rs"))),
         ("draws.rs", fence::hash(include_str!("draws.rs"))),
         ("fence.rs", fence::hash(include_str!("fence.rs"))),
         ("terms.rs", fence::hash(include_str!("terms.rs"))),
@@ -496,7 +491,7 @@ mod tests {
         assert_eq!(crate::fence::hash(""), "cbf29ce484222325");
     }
     #[test]
-    fn six_shared_modules() {
-        assert_eq!(crate::shared_hashes().len(), 6);
+    fn five_shared_modules() {
+        assert_eq!(crate::shared_hashes().len(), 5);
     }
 }

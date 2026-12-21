@@ -5,32 +5,8 @@
 //! `Err`, never a panic. A fuzzer (or the std-only corpus test `tests/hostile_inputs.rs`) calls
 //! these directly. The size cap is the one the file readers use (`csv::MAX_FILE_BYTES`).
 use crate::error::{CoreError, Result};
-use crate::{csv, fence, lineage, registry};
-
-/// The largest input an entry point accepts: the file cap, as a length.
-pub const MAX_INPUT_BYTES: usize = csv::MAX_FILE_BYTES as usize;
-
-/// The input as UTF-8 text, refused when larger than `MAX_INPUT_BYTES` or not UTF-8.
-pub fn text(input: &[u8]) -> Result<&str> {
-    text_capped(input, MAX_INPUT_BYTES)
-}
-
-/// `text` with an explicit cap (tests use a small one to check the edge).
-pub fn text_capped(input: &[u8], cap: usize) -> Result<&str> {
-    if input.len() > cap {
-        return Err(CoreError::TooLarge(format!(
-            "{} bytes, the limit is {cap}",
-            input.len()
-        )));
-    }
-    std::str::from_utf8(input)
-        .map_err(|e| CoreError::Other(format!("not UTF-8 at byte {}", e.valid_up_to())))
-}
-
-/// CSV: the number of records of a strict parse (an unbalanced quote is an error).
-pub fn csv(input: &[u8]) -> Result<usize> {
-    Ok(csv::parse_records(text(input)?)?.len())
-}
+use crate::{fence, lineage, registry};
+pub use tool_flatfile_core::fuzz::{csv, text, text_capped, MAX_INPUT_BYTES};
 
 /// A registry table (`ts-*.csv`): the number of rows. The rows are then also run, as every table at
 /// once, through the pure generators (CSS, DTCG, class list, numeric checks), so hostile cells reach

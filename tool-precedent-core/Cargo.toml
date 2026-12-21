@@ -5,11 +5,12 @@
 name = "tool-precedent-core"
 version = "0.1.0"
 edition = "2021"
-description = "Generic flat-file precedent shard: change log, version lineage, terms, Draw Register, hash-fenced tokens. Zero dependencies. The generic base of tool-precedent-documents and tool-precedent-orgcharts; sibling of tool-forecasting-core."
+description = "Generic flat-file precedent shard: change log, version lineage, terms, Draw Register, hash-fenced tokens. Zero dependencies beyond tool-flatfile-core. The generic base of tool-precedent-documents and tool-precedent-orgcharts; sibling of tool-forecasting-core."
 license = "Apache-2.0"
 publish = false
 
 [dependencies]
+tool-flatfile-core = { path = "../tool-flatfile-core" }
 
 [lib]
 name = "tool_precedent_core"

@@ -14,20 +14,27 @@ pub struct Span {
 }
 
 impl Span {
+    #[must_use]
     pub fn new(start: usize, end: usize) -> Self {
         Self { start, end }
     }
+    #[must_use]
     pub fn len(&self) -> usize {
         self.end.saturating_sub(self.start)
     }
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.start >= self.end
     }
+    #[must_use]
     pub fn contains(&self, offset: usize) -> bool {
         offset >= self.start && offset < self.end
     }
 
     /// Check the span lies inside `source` on character boundaries.
+    ///
+    /// # Errors
+    /// The span is out of range or does not fall on character boundaries.
     pub fn validate(&self, source: &str) -> Result<()> {
         if self.start > self.end || self.end > source.len() {
             return Err(CoreError::OutOfRange {
@@ -45,6 +52,9 @@ impl Span {
     }
 
     /// The slice this span points at, or an error if it is invalid for `source`.
+    ///
+    /// # Errors
+    /// The span is out of range or does not fall on character boundaries.
     pub fn text<'a>(&self, source: &'a str) -> Result<&'a str> {
         self.validate(source)?;
         Ok(&source[self.start..self.end])
@@ -68,21 +78,24 @@ impl Edit {
     }
 
     /// Signed change in byte length.
+    #[must_use]
     pub fn delta(&self) -> isize {
-        self.replacement.len() as isize - self.range.len() as isize
+        let to_isize = |n: usize| isize::try_from(n).unwrap_or(isize::MAX);
+        to_isize(self.replacement.len()) - to_isize(self.range.len())
     }
 }
 
 /// Map a span from old-source to new-source coordinates across `edit`. Entirely before the edit:
 /// unchanged. Entirely after: shifted by the delta. Overlapping: `None` (re-derive it).
+#[must_use]
 pub fn remap_span(span: Span, edit: &Edit) -> Option<Span> {
     if span.end <= edit.range.start {
         Some(span)
     } else if span.start >= edit.range.end {
         let d = edit.delta();
         Some(Span::new(
-            (span.start as isize + d) as usize,
-            (span.end as isize + d) as usize,
+            span.start.saturating_add_signed(d),
+            span.end.saturating_add_signed(d),
         ))
     } else {
         None
@@ -90,9 +103,12 @@ pub fn remap_span(span: Span, edit: &Edit) -> Option<Span> {
 }
 
 /// The source after applying `edit`, or an error if the edit's range is invalid for `source`.
+///
+/// # Errors
+/// The edit's range is invalid for `source`.
 pub fn apply_edit(source: &str, edit: &Edit) -> Result<String> {
     edit.range.validate(source)?;
-    let mut out = String::with_capacity((source.len() as isize + edit.delta()).max(0) as usize);
+    let mut out = String::with_capacity(source.len().saturating_add_signed(edit.delta()));
     out.push_str(&source[..edit.range.start]);
     out.push_str(&edit.replacement);
     out.push_str(&source[edit.range.end..]);

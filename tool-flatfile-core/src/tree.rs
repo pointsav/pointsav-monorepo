@@ -23,18 +23,25 @@ pub struct Root {
 
 impl Root {
     /// `base` must exist; it is canonicalized once so later containment checks are exact.
+    ///
+    /// # Errors
+    /// `base` does not exist or cannot be resolved.
     pub fn new(base: impl AsRef<Path>) -> Result<Self> {
         Ok(Self {
             base: fs::canonicalize(base.as_ref())?,
         })
     }
 
+    #[must_use]
     pub fn base(&self) -> &Path {
         &self.base
     }
 
     /// Resolve `rel` to an absolute path inside the root. The file need not exist, but its
     /// deepest existing ancestor must resolve (through symlinks) to somewhere inside the root.
+    ///
+    /// # Errors
+    /// The path is empty, absolute, or leaves the root.
     pub fn resolve(&self, rel: &str) -> Result<PathBuf> {
         let out = || CoreError::OutsideRoot(rel.to_string());
         let mut parts = Vec::new();
@@ -63,6 +70,10 @@ impl Root {
         Ok(full)
     }
 
+    /// The size and modification time of `rel`.
+    ///
+    /// # Errors
+    /// `rel` leaves the root, or its metadata cannot be read.
     pub fn stamp(&self, rel: &str) -> Result<Stamp> {
         let m = fs::metadata(self.resolve(rel)?)?;
         Ok(Stamp {
@@ -72,6 +83,9 @@ impl Root {
     }
 
     /// Read a UTF-8 file and the stamp it had when read.
+    ///
+    /// # Errors
+    /// `rel` leaves the root, or the file cannot be read, is not UTF-8, or is over the cap.
     pub fn read(&self, rel: &str) -> Result<(String, Stamp)> {
         let p = self.resolve(rel)?;
         let stamp = self.stamp(rel)?;
@@ -80,6 +94,9 @@ impl Root {
 
     /// Atomically replace (or create) `rel`. If `expected` is given, the file must still carry
     /// that stamp, otherwise `Stale`. Missing parent directories are created inside the root.
+    ///
+    /// # Errors
+    /// `rel` leaves the root, the stamp no longer matches (`Stale`), or the file cannot be written.
     pub fn write_atomic(&self, rel: &str, content: &str, expected: Option<Stamp>) -> Result<Stamp> {
         let p = self.resolve(rel)?;
         if let Some(want) = expected {
@@ -99,7 +116,7 @@ impl Root {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         let tmp = dir.join(format!(".{name}.tmp.{}", std::process::id()));
-        let res = fs::write(&tmp, content).and_then(|_| fs::rename(&tmp, &p));
+        let res = fs::write(&tmp, content).and_then(|()| fs::rename(&tmp, &p));
         if res.is_err() {
             let _ = fs::remove_file(&tmp);
         }

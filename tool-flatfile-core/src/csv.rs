@@ -9,12 +9,18 @@
 pub const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 
 /// Reads a UTF-8 text file of at most `MAX_FILE_BYTES` (same errors as `read_to_string` otherwise).
+///
+/// # Errors
+/// The file cannot be read, is not UTF-8, or is larger than the cap.
 pub fn read_text(path: &std::path::Path) -> std::io::Result<String> {
     read_text_capped(path, MAX_FILE_BYTES)
 }
 
 /// `read_text` with an explicit cap. Refuses on the size the file system reports, and again on the
 /// bytes actually read, so a file that grows while it is read is still bounded.
+///
+/// # Errors
+/// The file cannot be read, is not UTF-8, or is larger than `cap` bytes.
 pub fn read_text_capped(path: &std::path::Path, cap: u64) -> std::io::Result<String> {
     use std::io::{Error, ErrorKind, Read};
     let f = std::fs::File::open(path)?;
@@ -88,12 +94,16 @@ fn scan(s: &str) -> (Vec<Record>, Option<usize>) {
 
 /// Lenient parse: an unbalanced quote runs to the end of the input. Kept for callers that only
 /// look things up; the register readers use `parse_records`.
+#[must_use]
 pub fn parse(s: &str) -> Vec<Vec<String>> {
     scan(s).0.into_iter().map(|r| r.1).collect()
 }
 
 /// Strict parse with the line each record starts on; an unbalanced quote is an error naming the
 /// line the quoted field opened on.
+///
+/// # Errors
+/// A quoted field is never closed.
 pub fn parse_records(s: &str) -> Result<Vec<Record>, String> {
     match scan(s) {
         (_, Some(l)) => Err(format!(
@@ -105,6 +115,9 @@ pub fn parse_records(s: &str) -> Result<Vec<Record>, String> {
 
 /// The first record of a register must be its header (its second column is `version`); a file with no
 /// header is an error, never a file whose first row is dropped as if it were one.
+///
+/// # Errors
+/// There is no header row.
 pub fn check_first_is_header(rows: &[Record]) -> Result<(), String> {
     match rows.first() {
         Some((_, cells)) if cells.get(1).map(String::as_str) != Some("version") => Err(
@@ -116,6 +129,9 @@ pub fn check_first_is_header(rows: &[Record]) -> Result<(), String> {
 
 /// Refuses ragged rows: every record whose field count fails `ok` is counted, and the first one
 /// is named by line. `expected` is the wording of the allowed count, for the message.
+///
+/// # Errors
+/// A record has a field count that `ok` refuses.
 pub fn check_widths(
     rows: &[Record],
     expected: &str,
@@ -136,6 +152,9 @@ pub fn check_widths(
 /// Open a register file for appending one row. Checks the header, creates the folder, writes the
 /// header when the file is new or empty, and ends an unterminated last line with a newline first,
 /// so a new row never fuses onto the previous one.
+///
+/// # Errors
+/// The header is not `header`, the existing rows do not parse, or the file cannot be opened or written.
 pub fn open_for_append(path: &std::path::Path, header: &str) -> Result<std::fs::File, String> {
     use std::io::{Read, Seek, SeekFrom, Write};
     check_header(path, header)?;
@@ -168,6 +187,9 @@ pub fn open_for_append(path: &std::path::Path, header: &str) -> Result<std::fs::
 /// Replace (or create) `path` in one step: write a temporary file beside it, flush it to disk, then
 /// rename it over the target, so a crash or a full disk never leaves a half-written file. The
 /// permissions of an existing target are kept.
+///
+/// # Errors
+/// The temporary file cannot be written or renamed over the target.
 pub fn write_file_atomic(path: &std::path::Path, content: &str) -> std::io::Result<()> {
     use std::io::Write;
     let name = path
@@ -191,6 +213,9 @@ pub fn write_file_atomic(path: &std::path::Path, content: &str) -> std::io::Resu
 }
 /// An existing shard file must carry the shared header before a row is appended to it
 /// (an older file, for example one still keyed `doc_id`, needs its one-time re-key first).
+///
+/// # Errors
+/// The file cannot be read, or its first line is not `expected`.
 pub fn check_header(path: &std::path::Path, expected: &str) -> Result<(), String> {
     let Some(text) = existing(path)? else {
         return Ok(());
@@ -214,6 +239,7 @@ fn existing(path: &std::path::Path) -> Result<Option<String>, String> {
         Err(e) => Err(format!("{}: {e}", path.display())),
     }
 }
+#[must_use]
 pub fn field(s: &str) -> String {
     if s.contains(',') || s.contains('"') || s.contains('\n') || s.contains('\r') {
         format!("\"{}\"", s.replace('"', "\"\""))
@@ -221,6 +247,7 @@ pub fn field(s: &str) -> String {
         s.to_string()
     }
 }
+#[must_use]
 pub fn write(rows: &[Vec<String>]) -> String {
     let mut o = String::new();
     for r in rows {
