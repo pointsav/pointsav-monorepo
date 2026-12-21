@@ -6,9 +6,9 @@ Staged in project-documents (built and tested 2026-10-23); the intended home is 
 
 Commands (all take `--root DIR`, default `.`, and `--file` to name another CSV): `changes-add`, `changes`, `versions [--dir outputs] [--out F]`, `terms`, `terms-add`, `draws`, `draw-add`, `apply <file.html> [--check]`, `catalog`, `registry <check|classes|css|dtcg|lint>`, `shared-hash`.
 
-Sibling: `tool-forecasting-core` carries the same six modules (changes, csv, draws, fence, terms, versions), copied. `shared-hash` prints the FNV-1a 64 of each; the two lists must match line for line. When a shared module changes, copy it to the other core and compare.
+Sibling: `tool-forecasting-core` (project-forecasting) does not carry copies of these modules. It depends on this crate by path and re-exports `changes`, `csv`, `draws`, `fence`, `terms` and `versions`. `shared-hash` prints the FNV-1a 64 of the five modules that are still files of this crate (`changes`, `draws`, `fence`, `terms`, `versions`); `csv` moved to `tool-flatfile-core`. The command is kept for compatibility; it no longer compares two copies.
 
-Status: tool-precedent-documents (2026-10-29) and tool-precedent-orgcharts (2026-11-01) depend on this core and have deleted their copies of these modules; so does tool-precedent-drawings. tool-forecasting-core (project-proforma) still carries its own byte-identical copies until it is renamed onto the core.
+Status: tool-precedent-documents (2026-10-29) and tool-precedent-orgcharts (2026-11-01) depend on this core and have deleted their copies of these modules; so do tool-precedent-drawings and tool-forecasting-core. The modules `error`, `csv`, `span`, `tree` and `walk` now live in `tool-flatfile-core`, the zero-dependency bottom; this crate re-exports them, so every `tool_precedent_core::csv::...` path still works.
 
 ## registry module (2026-11-06)
 
@@ -20,7 +20,7 @@ Status: tool-precedent-documents (2026-10-29) and tool-precedent-orgcharts (2026
 - `registry dtcg [--family F] [--out FILE]` design-token JSON (W3C DTCG draft: dimension / typography / fontWeight tokens, pt and Word twips in `$extensions`); byte-identical to `script-typeset-reference.py dtcg`.
 - `registry lint FILE... [--family F] [--legacy] [--strict] [--all-lines]` the class rules of `bin/script-typeset-lint.py` on authored HTML (unknown-class, retired-class including classes retired for one family by a `ts-changes.csv` row, inline-style, alias-use, strong-def-term, label-space, family-scope, proposed-class). Counts and line numbers equal the Python lint on all 745 HTML files of project-documents (2026-11-06). Python-only for now: label-seq, label-form, circle-outside-mark, bullet-outside-label, folio-dup, h-jump. `tool-precedent-documents lint-html` is the same command.
 
-`registry.rs` is NOT one of the six shared modules (it is not copied to tool-forecasting-core; `shared-hash` still lists six and is unchanged). tool-precedent-documents uses it through its path dependency on this crate; it does not carry a copy.
+`registry.rs` is not one of the shared modules. tool-precedent-documents uses it through its path dependency on this crate; it does not carry a copy.
 
 Tests: `tests/fixtures/registry` (a small real subset of the registry, a generated own-file component, and goldens made by the Python scripts: css per component, dtcg all / canada / letter) and `tests/registry_parity.rs` (live parity against the real project-documents registry and Python scripts when present; skips elsewhere). The workspace build (`cargo build -p tool-precedent-core` from the archive root) is the one that resolves offline-free.
 
