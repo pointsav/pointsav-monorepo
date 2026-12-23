@@ -24,6 +24,7 @@
 //! equivalent) -- carried forward, not silently assumed done.
 
 pub mod catalog;
+pub mod guard;
 pub mod ifc;
 
 pub use catalog::{scan, DrawingRow};

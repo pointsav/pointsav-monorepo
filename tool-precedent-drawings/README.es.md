@@ -12,7 +12,7 @@ Fase 0. Lo que existe: el recorrido del catálogo y un contador de entidades IFC
 
 ## Comando
 
-`tool-precedent-drawings catalog [--root DIR] [--out ARCHIVO]`. `--root` nunca toma por defecto una ruta de business-admin: quien lo llama indica la raíz de datos real. `--out` se rechaza si cae dentro de un repositorio git con remoto, para que los nombres y conteos reales de planos no lleguen a GitHub por accidente. Un repositorio sin remoto siempre se permite.
+`tool-precedent-drawings catalog [--root DIR] [--out ARCHIVO]`. `--root` nunca toma por defecto una ruta de business-admin: quien lo llama indica la raíz de datos real. `--out` se rechaza si cae dentro de un repositorio git con remoto, para que los nombres y conteos reales de planos no lleguen a GitHub por accidente. Antes resuelve los enlaces simbólicos, sigue el archivo `.git` de un worktree o submódulo hasta su configuración, y rechaza cuando no puede saberlo (configuración ilegible, archivo `.git` que apunta a nada, configuración que incluye otro archivo). Un repositorio sin remoto se permite.
 
 ## Reglas que sigue
 

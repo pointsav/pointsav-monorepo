@@ -11,13 +11,15 @@
 //! meant to be promoted there -- so `--out` is refused outright if it
 //! resolves inside any git repo that has a remote configured. Deliberately
 //! not a hardcoded path list (an archive name changed once already this
-//! same day) -- walks up from the resolved path looking for the nearest
-//! `.git`, and checks that repo's own config for a `[remote ...]` section.
-//! A zero-remote repo (every business-admin archive) always passes.
+//! same day) -- the `guard` module resolves symbolic links, walks up to the
+//! nearest `.git` (a folder, or a worktree or submodule file), and checks that
+//! repo's own config for a `[remote ...]` section. It fails closed: if it
+//! cannot tell, it refuses. A zero-remote repo (every business-admin archive)
+//! passes.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
-use tool_precedent_drawings::catalog;
+use tool_precedent_drawings::{catalog, guard};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -41,36 +43,6 @@ fn flag_value(args: &[String], name: &str) -> Option<String> {
         .cloned()
 }
 
-/// Walks up from `path` (resolved against the current directory if
-/// relative; the path itself need not exist yet) looking for the nearest
-/// ancestor directory containing a `.git` entry. Returns that ancestor,
-/// or `None` if no `.git` is found before the filesystem root.
-fn nearest_git_repo(path: &Path) -> Option<PathBuf> {
-    let absolute = if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        std::env::current_dir().ok()?.join(path)
-    };
-    let mut dir = absolute.parent().map(Path::to_path_buf);
-    while let Some(candidate) = dir {
-        if candidate.join(".git").exists() {
-            return Some(candidate);
-        }
-        dir = candidate.parent().map(Path::to_path_buf);
-    }
-    None
-}
-
-/// A business-admin archive's git repo has zero remotes by design. A
-/// GitHub-tracked one always has at least `origin`. Checked by reading
-/// `.git/config` directly rather than shelling out to `git remote` -- this
-/// crate has a zero-third-party-dependency AND zero-external-process bar.
-fn git_repo_has_a_remote(repo_root: &Path) -> bool {
-    std::fs::read_to_string(repo_root.join(".git").join("config"))
-        .map(|config| config.contains("[remote \""))
-        .unwrap_or(false)
-}
-
 fn run_catalog(args: &[String]) -> ExitCode {
     let root = flag_value(args, "--root")
         .map(PathBuf::from)
@@ -79,17 +51,13 @@ fn run_catalog(args: &[String]) -> ExitCode {
         .map(PathBuf::from)
         .unwrap_or_else(|| root.join("precedent").join("drawings.csv"));
 
-    if let Some(repo_root) = nearest_git_repo(&out) {
-        if git_repo_has_a_remote(&repo_root) {
-            eprintln!(
-                "refusing to write --out {} -- {} is a git repo with a remote configured \
-                 (real document names/categories/counts must never land somewhere that can \
-                 reach GitHub); pass an --out path outside any remote-tracked repo",
-                out.display(),
-                repo_root.display()
-            );
-            return ExitCode::FAILURE;
-        }
+    if let Some(reason) = guard::refusal(&out) {
+        eprintln!(
+            "refusing to write --out {} -- {reason}; pass an --out path outside any \
+             remote-tracked repo",
+            out.display()
+        );
+        return ExitCode::FAILURE;
     }
 
     let rows = catalog::scan(&root);

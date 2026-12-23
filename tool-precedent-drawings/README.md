@@ -12,7 +12,7 @@ Phase 0. What exists: the catalog scan and an IFC (ISO 10303-21) entity counter.
 
 ## Command
 
-`tool-precedent-drawings catalog [--root DIR] [--out FILE]`. `--root` is never defaulted to a business-admin path: the caller supplies the real data root. `--out` is refused when it resolves inside a git repository that has a remote, so real drawing names and counts cannot reach GitHub by accident. A repository with no remote is always allowed.
+`tool-precedent-drawings catalog [--root DIR] [--out FILE]`. `--root` is never defaulted to a business-admin path: the caller supplies the real data root. `--out` is refused when it resolves inside a git repository that has a remote, so real drawing names and counts cannot reach GitHub by accident. It resolves symbolic links first, follows a worktree or submodule `.git` file to its config, and refuses when it cannot tell (an unreadable config, a `.git` file that points nowhere, a config that includes another file). A repository with no remote is allowed.
 
 ## Rules it follows
 
