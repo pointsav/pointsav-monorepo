@@ -875,14 +875,29 @@ async fn ingest_document_empty_text_returns_400() {
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
 }
 
+/// Fixed 2026-09-10: this test previously self-signed the token with the
+/// CALLER's own key (`caller_kp.issue_token(...)`) and asserted that was
+/// accepted -- exactly the pairing-bypass vulnerability `e26433f30c`
+/// (2026-09-06) closed. `pair_peer` now verifies a token's signature
+/// against `state.pairing_key.verifying_key_b64` (the server's own trusted
+/// key), never the caller-supplied one, so a real caller must present a
+/// token the SERVER issued (via the admin-gated `GET /v1/pair/token`, or
+/// here, directly on `state.pairing_key` since the test harness already
+/// holds it) -- `caller_kp` still supplies `public_key`, the caller's own
+/// identity for future capability checks, which is a separate concern from
+/// who signed the token.
 #[tokio::test]
 async fn pair_peer_new_pairing_returns_paired() {
-    let (app, _state, dir) = test_app();
-    // Separate keypair dir from the server's own — this is the CALLER's key.
+    let (app, state, dir) = test_app();
+    // Separate keypair dir from the server's own — this is the CALLER's
+    // identity key (public_key), not the token signer.
     let caller_dir = dir.join("caller-key");
     std::fs::create_dir_all(&caller_dir).unwrap();
     let caller_kp = PairingKeypair::load_or_generate(caller_dir.to_str().unwrap()).unwrap();
-    let token = caller_kp.issue_token("USER", vec!["pointsav".to_string()], "test-caller-node");
+    let token =
+        state
+            .pairing_key
+            .issue_token("USER", vec!["pointsav".to_string()], "test-caller-node");
 
     let body = json!({
         "token": token,
@@ -901,13 +916,46 @@ async fn pair_peer_new_pairing_returns_paired() {
     assert_eq!(body["status"], "paired");
 }
 
+/// Regression test for the pairing bypass (project-orchestration review,
+/// 2026-09-05): `pair_peer` must verify the invite token against the SERVER's
+/// own issuer key. A token the caller signed with its own key must be refused,
+/// whatever role and scope it claims.
 #[tokio::test]
-async fn pair_peer_repeat_pairing_returns_already_paired() {
+async fn pair_peer_rejects_token_signed_by_the_callers_own_key() {
     let (app, _state, dir) = test_app();
     let caller_dir = dir.join("caller-key");
     std::fs::create_dir_all(&caller_dir).unwrap();
     let caller_kp = PairingKeypair::load_or_generate(caller_dir.to_str().unwrap()).unwrap();
+    // Signed by the caller, not by the server's issuer key.
     let token = caller_kp.issue_token("USER", vec!["pointsav".to_string()], "test-caller-node");
+
+    let body = json!({
+        "token": token,
+        "public_key": caller_kp.verifying_key_b64,
+        "node_label": "test-caller-node",
+    });
+    let req = Request::builder()
+        .method("POST")
+        .uri("/v1/pair")
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+}
+
+/// Same fix as `pair_peer_new_pairing_returns_paired` above — the token
+/// must be signed by the server's own key, not the caller's.
+#[tokio::test]
+async fn pair_peer_repeat_pairing_returns_already_paired() {
+    let (app, state, dir) = test_app();
+    let caller_dir = dir.join("caller-key");
+    std::fs::create_dir_all(&caller_dir).unwrap();
+    let caller_kp = PairingKeypair::load_or_generate(caller_dir.to_str().unwrap()).unwrap();
+    let token =
+        state
+            .pairing_key
+            .issue_token("USER", vec!["pointsav".to_string()], "test-caller-node");
     let body = json!({
         "token": token,
         "public_key": caller_kp.verifying_key_b64,

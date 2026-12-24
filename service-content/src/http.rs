@@ -905,12 +905,26 @@ async fn pair_peer(
 ) -> Result<Json<PairResponse>, (StatusCode, String)> {
     use crate::pairing::{verify_pair_token, PairError};
 
-    let payload = verify_pair_token(&body.token, &body.public_key).map_err(|e| match e {
-        PairError::Malformed => (StatusCode::BAD_REQUEST, e.to_string()),
-        PairError::BadSignature => (StatusCode::UNAUTHORIZED, e.to_string()),
-        PairError::Expired => (StatusCode::UNAUTHORIZED, "token expired".into()),
-        PairError::NonceReused => (StatusCode::CONFLICT, "nonce already used".into()),
-    })?;
+    // SECURITY FIX (2026-09-06, found by project-orchestration's independent
+    // Opus+Fable review, msg-id project-orchestration-20260905-security-
+    // finding-in-service-content-s-pa): this previously verified the token's
+    // signature against `body.public_key` — the CALLER-supplied key from the
+    // same request — instead of this server's own known issuer key. Any
+    // caller could self-sign a token claiming any role/archive_scope and
+    // pass verification against their own key, since nothing tied the
+    // signature to a trusted issuer. `state.pairing_key.verifying_key_b64`
+    // is the only key `issue_pair_token` ever signs with — that's the
+    // correct, and only correct, verification key here. `body.public_key`
+    // is still recorded below as the peer's own identity for future
+    // capability-grant checks; it must never be used to verify THIS token.
+    let payload = verify_pair_token(&body.token, &state.pairing_key.verifying_key_b64).map_err(
+        |e| match e {
+            PairError::Malformed => (StatusCode::BAD_REQUEST, e.to_string()),
+            PairError::BadSignature => (StatusCode::UNAUTHORIZED, e.to_string()),
+            PairError::Expired => (StatusCode::UNAUTHORIZED, "token expired".into()),
+            PairError::NonceReused => (StatusCode::CONFLICT, "nonce already used".into()),
+        },
+    )?;
 
     // already_paired check before nonce uniqueness — a re-submit of an existing
     // pairing must return already_paired even if the nonce was previously used.
