@@ -91,16 +91,25 @@ pub fn column_edges(t: &Table, total: Emu) -> Result<Vec<Emu>> {
     Ok(edges)
 }
 
-/// Check that every column of a resolved table (as [`column_edges`] returns it) is at least
-/// [`MIN_COLUMN_EMU`] wide.
+/// Check that every column of `t` resolved to `edges` (as [`column_edges`] returns it) is at
+/// least [`MIN_COLUMN_EMU`] wide.
 ///
 /// # Errors
-/// `Invalid` naming the floor for the first column below it.
-pub(crate) fn check_floor(edges: &[Emu]) -> Result<()> {
-    for pair in edges.windows(2) {
+/// `Invalid` naming the floor for the first column below it; when that column was given as
+/// `ColWidth::Percent` the message names the unit, since a whole-percent value is the usual cause.
+pub(crate) fn check_floor(t: &Table, edges: &[Emu]) -> Result<()> {
+    for (i, pair) in edges.windows(2).enumerate() {
         if let [a, b] = pair {
             if b.checked_sub(*a)?.raw() < MIN_COLUMN_EMU {
-                return Err(FolioError::Invalid("table column is narrower than 3 pt"));
+                let from_percent = matches!(
+                    t.column_specs.get(i).map(|s| s.width),
+                    Some(ColWidth::Percent(_))
+                );
+                return Err(FolioError::Invalid(if from_percent {
+                    "column width given as ColWidth::Percent is under the 3 pt minimum; Percent is in hundredths of a percent, so 2500 = 25 % (ColWidth::percent takes whole percent)"
+                } else {
+                    "table column is narrower than 3 pt"
+                }));
             }
         }
     }

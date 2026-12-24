@@ -30,6 +30,25 @@ pub fn render_xlsx(doc: &Document, map: &StyleMap, limits: &Limits) -> Result<Ve
     render_xlsx_with(doc, map, limits, Level::Store)
 }
 
+/// Workbook-level switches of the XLSX writer. The default writes none of them, and the bytes are
+/// then those of a writer without this type. Build with `XlsxOptions::default().with_...`.
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct XlsxOptions {
+    /// Write `<calcPr fullCalcOnLoad="1"/>` so Excel recomputes every formula when it opens the
+    /// file instead of trusting the cached values.
+    pub recalc_on_load: bool,
+}
+
+impl XlsxOptions {
+    /// Ask Excel to recalculate every formula on load.
+    #[must_use]
+    pub fn with_recalc_on_load(mut self, on: bool) -> Self {
+        self.recalc_on_load = on;
+        self
+    }
+}
+
 /// Render a workbook document as a `.xlsx` package whose parts are deflated at `level` (a part
 /// that does not shrink stays stored). `Level::Store` gives exactly the bytes of [`render_xlsx`];
 /// the output is deterministic at every level.
@@ -41,6 +60,20 @@ pub fn render_xlsx_with(
     map: &StyleMap,
     limits: &Limits,
     level: Level,
+) -> Result<Vec<u8>> {
+    render_xlsx_opts(doc, map, limits, level, &XlsxOptions::default())
+}
+
+/// As [`render_xlsx_with`], with the workbook-level switches of `opts`.
+///
+/// # Errors
+/// As [`render_xlsx`].
+pub fn render_xlsx_opts(
+    doc: &Document,
+    map: &StyleMap,
+    limits: &Limits,
+    level: Level,
+    opts: &XlsxOptions,
 ) -> Result<Vec<u8>> {
     validate(doc, limits)?;
     check_target(doc, Target::Xlsx)?;
@@ -60,7 +93,7 @@ pub fn render_xlsx_with(
     zip.add("_rels/.rels", workbook::root_rels().as_bytes())?;
     zip.add(
         "xl/workbook.xml",
-        workbook::workbook_xml(sheets)?.as_bytes(),
+        workbook::workbook_xml(sheets, opts.recalc_on_load)?.as_bytes(),
     )?;
     zip.add(
         "xl/_rels/workbook.xml.rels",

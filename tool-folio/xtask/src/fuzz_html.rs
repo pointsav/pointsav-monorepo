@@ -11,7 +11,7 @@ use tool_folio_html::{render_html, RenderOptions};
 use tool_folio_ir::{
     Align, Block, Body, BreakKind, Cell, CellValue, ColWidth, ColumnSpec, Document, FieldKind,
     Heading, Image, ImageFormat, Inline, List, Margins, Meta, PageSetup, Pagination, Para, Row,
-    RowRole, Section, Table,
+    RowRole, RuleWeight, Section, Slots, Table,
 };
 use tool_folio_layout::{Family, ParaStyle, RoleStyle, Theme};
 
@@ -47,6 +47,9 @@ const LINKS: [&str; 12] = [
     "mailto:a@b.example",
     "",
 ];
+
+/// Blank widths in points: mostly valid (1 to 720); 0 and 721 are refused by validation.
+const BLANK_POINTS: [i64; 6] = [1, 12, 36, 72, 300, 720];
 
 /// A reader over the program bytes; past the end it yields zeros.
 struct Prog<'a> {
@@ -194,6 +197,98 @@ impl Prog<'_> {
         }
     }
 
+    /// A fill-in blank width: a whole number of points and now and then a quarter point more, or
+    /// (one time in sixteen) a width validation refuses.
+    fn blank_width(&mut self) -> Emu {
+        let pt = tool_folio_core::EMU_PER_POINT;
+        if self.below(16) == 0 {
+            return Emu::from_raw(if self.below(2) == 0 {
+                0
+            } else {
+                pt.saturating_mul(721)
+            });
+        }
+        let whole = BLANK_POINTS
+            .get(self.below(BLANK_POINTS.len()))
+            .copied()
+            .unwrap_or(1);
+        let quarter = if whole < 720 { pt / 4 } else { 0 };
+        let extra = quarter.saturating_mul(i64::try_from(self.below(4)).unwrap_or(0));
+        Emu::from_raw(whole.saturating_mul(pt).saturating_add(extra))
+    }
+
+    fn rule(&mut self) -> Block {
+        Block::Rule(
+            [RuleWeight::Light, RuleWeight::Medium, RuleWeight::Heavy]
+                .get(self.below(3))
+                .copied()
+                .unwrap_or(RuleWeight::Light),
+        )
+    }
+
+    /// One slot's content: text, a blank, a page field or a bold run.
+    fn slot(&mut self) -> Vec<Inline> {
+        (0..self.below(3))
+            .map(|_| {
+                let t = self.text();
+                match self.below(4) {
+                    0 => Inline::Text(t),
+                    1 => Inline::Blank(self.blank_width()),
+                    2 => Inline::FieldRef(FieldKind::Page),
+                    _ => Inline::Run {
+                        role: "bold".into(),
+                        text: t,
+                    },
+                }
+            })
+            .collect()
+    }
+
+    fn slots(&mut self) -> Block {
+        Block::Slots(Slots {
+            role: self.text(),
+            left: self.slot(),
+            centre: self.slot(),
+            right: self.slot(),
+        })
+    }
+
+    /// Page chrome for `s`, read from this program: a header and a footer made of slot lines and
+    /// rules, rules between the body blocks, blanks at the end of paragraphs and in empty cells.
+    fn chrome(&mut self, s: &mut Section) {
+        let mode = self.below(4);
+        if mode & 1 != 0 {
+            if self.below(4) > 0 {
+                s.header.push(self.slots());
+            }
+            s.header.push(self.rule());
+        }
+        if mode & 2 != 0 {
+            s.footer.push(self.rule());
+            s.footer.push(self.slots());
+        }
+        for b in &mut s.blocks {
+            match b {
+                Block::Para(p) if self.below(3) == 0 => {
+                    p.inlines.push(Inline::Blank(self.blank_width()));
+                }
+                Block::Table(t) => {
+                    for c in t.rows.iter_mut().flat_map(|r| r.cells.iter_mut()) {
+                        if matches!(c.value, CellValue::Empty) && self.below(2) == 0 {
+                            let pts = i64::try_from(self.below(40)).unwrap_or(0).saturating_add(1);
+                            c.value = CellValue::Blank(Emu::from_points(pts).unwrap_or(Emu::ZERO));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        if self.below(2) == 0 {
+            let at = self.below(s.blocks.len().saturating_add(1));
+            s.blocks.insert(at, self.rule());
+        }
+    }
+
     fn image(&mut self) -> Block {
         let png = self.below(2) == 0;
         Block::Image(Image {
@@ -271,6 +366,14 @@ fn build(data: &[u8]) -> Document {
     let mut sections = Vec::new();
     // A program whose first byte has bit 2 set gives every second section its own margin on each side.
     let sided = data.first().is_some_and(|b| b & 4 != 0);
+    // Bit 3 of the first byte turns on page chrome (rules, slot lines, blanks). Its choices are read
+    // from the end of the program backwards, so a program without the bit builds what it always built.
+    let reversed: Vec<u8> = data.iter().rev().copied().collect();
+    let mut chrome = Prog {
+        data: &reversed,
+        at: 0,
+    };
+    let with_chrome = data.first().is_some_and(|b| b & 8 != 0);
     for i in 0..p.below(3).saturating_add(1) {
         let blocks = (0..p.below(7)).map(|_| p.block()).collect();
         let mut s = Section::new(page, blocks);
@@ -286,6 +389,9 @@ fn build(data: &[u8]) -> Document {
         if p.below(3) == 0 {
             s.header = vec![p.block()];
             s.footer = vec![p.block()];
+        }
+        if with_chrome {
+            chrome.chrome(&mut s);
         }
         sections.push(s);
     }
@@ -355,6 +461,11 @@ pub(crate) fn exercise(data: &[u8]) {
         let verdict = crate::fuzz_html_check::check(&first);
         assert!(verdict.is_ok(), "output check failed: {verdict:?}");
         assert_eq!(
+            crate::fuzz_html_form::found(&first),
+            crate::fuzz_html_form::expected(&doc),
+            "rules, slots and blanks differ from the document"
+        );
+        assert_eq!(
             render_html(&doc, &theme, &opts).ok().as_deref(),
             Some(first.as_str())
         );
@@ -364,6 +475,7 @@ pub(crate) fn exercise(data: &[u8]) {
 #[cfg(test)]
 mod tests {
     use super::{build, exercise};
+    use crate::fuzz_html_form::{expected, found};
     use tool_folio_core::Limits;
     use tool_folio_html::{render_html, RenderOptions};
     use tool_folio_layout::Theme;
@@ -393,5 +505,119 @@ mod tests {
             }
         }
         assert!(ok >= 40, "only {ok} of 400 rendered");
+    }
+
+    /// Program bytes from a fixed generator, `n` of them, with bit 3 of the first byte set or cleared.
+    fn program(state: &mut u64, n: usize, chrome: bool) -> Vec<u8> {
+        let mut bytes: Vec<u8> = (0..n)
+            .map(|_| {
+                *state = state
+                    .wrapping_mul(0x5851_F42D_4C95_7F2D)
+                    .wrapping_add(0x1405_7B7E_F767_814F);
+                state.to_be_bytes().first().copied().unwrap_or(0)
+            })
+            .collect();
+        if let Some(b) = bytes.first_mut() {
+            *b = if chrome { *b | 8 } else { *b & !8 };
+        }
+        bytes
+    }
+
+    /// Without bit 3 in the first byte nothing of the chrome pass runs, so a program builds what it
+    /// built before the pass existed: no rule, slot line or blank (the old generator makes none), and
+    /// the four committed seeds that predate the pass have the bit clear.
+    // REQ: FOLIO-REQ-191
+    #[test]
+    fn programs_without_the_chrome_bit_make_no_rules_slots_or_blanks() {
+        let mut state = 99_u64;
+        for _ in 0..300 {
+            let bytes = program(&mut state, 80, false);
+            assert!(expected(&build(&bytes)).is_empty());
+        }
+        for seed in [
+            &include_bytes!("../../assurance/fuzz-corpus/html/hand.bin")[..],
+            include_bytes!("../../assurance/fuzz-corpus/html/small.bin"),
+            include_bytes!("../../assurance/fuzz-corpus/html/medium.bin"),
+            include_bytes!("../../assurance/fuzz-corpus/html/large.bin"),
+        ] {
+            assert_eq!(seed.first().map(|b| b & 8), Some(0));
+            assert!(expected(&build(seed)).is_empty());
+        }
+    }
+
+    /// The chrome pass reaches the output: across programs with the bit set, rules of every
+    /// weight, slot lines and blanks (in paragraphs and in cells) are written, in the order the
+    /// document has them, and the checker accepts all of it.
+    // REQ: FOLIO-REQ-191
+    #[test]
+    fn chrome_programs_write_rules_slots_and_blanks_in_document_order() {
+        let mut state = 4242_u64;
+        let opts = RenderOptions {
+            limits: Limits::default(),
+        };
+        let mut seen = std::collections::BTreeSet::new();
+        for _ in 0..600 {
+            let bytes = program(&mut state, 64, true);
+            let doc = build(&bytes);
+            exercise(&bytes);
+            if let Ok(html) = render_html(&doc, &Theme::standard(), &opts) {
+                assert_eq!(found(&html), expected(&doc));
+                seen.extend(
+                    found(&html)
+                        .into_iter()
+                        .map(|m| m.chars().take(3).collect::<String>()),
+                );
+                seen.extend(
+                    found(&html)
+                        .into_iter()
+                        .filter(|m| m.starts_with("hr-") || m.starts_with("sl-")),
+                );
+            }
+        }
+        for want in [
+            "bl-",
+            "hr-light",
+            "hr-medium",
+            "hr-heavy",
+            "sl-l",
+            "sl-c",
+            "sl-r",
+        ] {
+            assert!(seen.contains(want), "never produced {want}");
+        }
+    }
+
+    /// Each committed chrome seed produces what its name says.
+    // REQ: FOLIO-REQ-191
+    #[test]
+    fn the_chrome_seeds_render_what_they_are_named_for() {
+        let opts = RenderOptions {
+            limits: Limits::default(),
+        };
+        let seeds: [(&[u8], &str); 4] = [
+            (
+                include_bytes!("../../assurance/fuzz-corpus/html/rules.bin"),
+                "hr-",
+            ),
+            (
+                include_bytes!("../../assurance/fuzz-corpus/html/slots.bin"),
+                "sl-",
+            ),
+            (
+                include_bytes!("../../assurance/fuzz-corpus/html/blanks.bin"),
+                "bl-",
+            ),
+            (
+                include_bytes!("../../assurance/fuzz-corpus/html/chrome.bin"),
+                "sl-",
+            ),
+        ];
+        for (bytes, marker) in seeds {
+            let html = render_html(&build(bytes), &Theme::standard(), &opts).ok();
+            let m = html.as_deref().map(found).unwrap_or_default();
+            assert!(m.iter().any(|x| x.starts_with(marker)), "{marker}");
+            assert!(m.len() >= 3);
+            exercise(bytes);
+        }
     }
 }

@@ -13,6 +13,8 @@ mod fuzz;
 mod fuzz_formula;
 mod fuzz_html;
 mod fuzz_html_check;
+mod fuzz_html_check_form;
+mod fuzz_html_form;
 mod fuzz_pdf;
 mod golden;
 mod rules;
@@ -90,10 +92,44 @@ fn check_args(which: &str, args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// The gates one invocation runs: all of them for `all`, else the one named.
+fn gate_names(which: &str) -> Vec<&str> {
+    if which == "all" {
+        GATES.to_vec()
+    } else {
+        vec![which]
+    }
+}
+
+/// True when standard output carries a table, so the report goes to standard error.
+fn wants_stderr(args: &[String]) -> bool {
+    args.iter().any(|a| a == "--print")
+}
+
+/// Run the named gates through `run`, report each verdict; true when any counts as a failure.
+fn run_names(
+    names: &[&str],
+    strict: bool,
+    to_err: bool,
+    run: impl Fn(&str) -> Res<Verdict>,
+) -> bool {
+    let mut failed = false;
+    for name in names {
+        match run(name) {
+            Ok(v) => failed |= report(name, &v, strict, to_err),
+            Err(e) => {
+                emit(to_err, &format!("GATE {name}: ERROR {e}"));
+                failed = true;
+            }
+        }
+    }
+    failed
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let strict = args.iter().any(|a| a == "--strict");
-    let to_err = args.iter().any(|a| a == "--print");
+    let to_err = wants_stderr(&args);
     let Some(which) = args.iter().find(|a| !a.starts_with("--")) else {
         eprintln!("usage: cargo xtask <{}|all> [--strict]", GATES.join("|"));
         return ExitCode::from(2);
@@ -109,21 +145,9 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let names: Vec<&str> = if which == "all" {
-        GATES.to_vec()
-    } else {
-        vec![which.as_str()]
-    };
-    let mut failed = false;
-    for name in names {
-        match run_gate(name, &root, &args) {
-            Ok(v) => failed |= report(name, &v, strict, to_err),
-            Err(e) => {
-                emit(to_err, &format!("GATE {name}: ERROR {e}"));
-                failed = true;
-            }
-        }
-    }
+    let failed = run_names(&gate_names(which), strict, to_err, |name| {
+        run_gate(name, &root, &args)
+    });
     if cfg!(debug_assertions) && which == "all" {
         emit(
             to_err,
@@ -139,7 +163,8 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::check_args;
+    use super::{check_args, gate_names, run_gate, run_names, wants_stderr, GATES};
+    use crate::util::{family_root, TempRoot, Verdict};
 
     fn a(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| (*s).to_string()).collect()
@@ -156,5 +181,84 @@ mod tests {
         assert!(check_args("golden", &a(&["golden", "--print"])).is_err());
         assert!(check_args("determinism", &a(&["determinism", "--bless"])).is_err());
         assert!(check_args("all", &a(&["all", "--strict"])).is_ok());
+    }
+
+    /// `all` runs every gate, determinism and golden among them; a name runs just that gate.
+    // REQ: FOLIO-REQ-186
+    #[test]
+    fn all_runs_every_gate_and_a_name_runs_one() {
+        let all = gate_names("all");
+        assert_eq!(all, GATES.to_vec());
+        for g in [
+            "trace",
+            "rules",
+            "vendor-check",
+            "fuzz",
+            "determinism",
+            "golden",
+        ] {
+            assert!(all.contains(&g), "{g}");
+        }
+        assert_eq!(gate_names("golden"), vec!["golden"]);
+        assert!(wants_stderr(&a(&["determinism", "--print"])));
+        assert!(!wants_stderr(&a(&["determinism", "--strict"])));
+    }
+
+    /// Each gate name reaches its own gate with the command-line flags: `golden --bless` writes
+    /// the files (to a scratch root), `determinism --print` prints rather than compares, and an
+    /// unknown name is an error.
+    // REQ: FOLIO-REQ-189
+    #[test]
+    fn a_gate_name_reaches_its_gate_with_the_flags() {
+        let tmp = TempRoot::new("main-wiring");
+        match run_gate("golden", &tmp.0, &a(&["--bless"])) {
+            Ok(Verdict::Pass(m)) => assert!(m.contains("files written"), "{m}"),
+            _ => panic!("golden --bless must write the files"),
+        }
+        match run_gate("golden", &tmp.0, &[]) {
+            Ok(Verdict::Pass(m)) => assert!(m.contains("match fresh renders"), "{m}"),
+            _ => panic!("golden must compare the files just written"),
+        }
+        let root = family_root().unwrap();
+        match run_gate("determinism", &root, &a(&["--print"])) {
+            Ok(Verdict::Pass(m)) => assert!(m.contains("rows printed"), "{m}"),
+            _ => panic!("determinism --print must print the table"),
+        }
+        match run_gate("determinism", &root, &[]) {
+            Ok(Verdict::Pass(m)) => assert!(m.contains("match the pinned table"), "{m}"),
+            _ => panic!("determinism must match the pinned table"),
+        }
+        assert!(matches!(
+            run_gate("uax-tables", &root, &[]),
+            Ok(Verdict::Na(_))
+        ));
+        assert!(run_gate("no-such-gate", &root, &[]).is_err());
+    }
+
+    /// A failing or erroring gate fails the run; a not-applicable gate fails it only under
+    /// `--strict`; passes do not.
+    // REQ: FOLIO-REQ-186
+    #[test]
+    fn a_failing_erroring_or_strict_na_gate_fails_the_run() {
+        let with = |v: fn() -> Result<Verdict, String>, strict: bool| {
+            run_names(&["g"], strict, true, |_| v())
+        };
+        assert!(!with(|| Ok(Verdict::Pass("x".into())), true));
+        assert!(with(|| Ok(Verdict::Fail(vec!["p".into()])), false));
+        assert!(with(|| Err("e".into()), false));
+        assert!(!with(|| Ok(Verdict::Na("x".into())), false));
+        assert!(with(|| Ok(Verdict::Na("x".into())), true));
+        // One failure among passes still fails; the gates all run.
+        let seen = std::cell::RefCell::new(Vec::new());
+        let failed = run_names(&["a", "b", "c"], false, true, |n| {
+            seen.borrow_mut().push(n.to_string());
+            if n == "b" {
+                Ok(Verdict::Fail(vec![]))
+            } else {
+                Ok(Verdict::Pass(String::new()))
+            }
+        });
+        assert!(failed);
+        assert_eq!(*seen.borrow(), vec!["a", "b", "c"]);
     }
 }

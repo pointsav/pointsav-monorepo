@@ -200,6 +200,9 @@ fn sheet(o: &mut String, s: &Sheet) {
             s.name, s.columns, s.freeze_rows, s.freeze_cols, s.col_widths, s.landscape_fit_width
         ),
     );
+    if s.hidden {
+        line(o, 2, format_args!("hidden"));
+    }
     if !s.print.is_default() {
         line(o, 2, format_args!("print {:?}", s.print));
     }

@@ -141,3 +141,12 @@ Levels: L1 text, L2 geometry, L3 XML skeleton, L4 pixel.
 | 188 | T | n/a | `xtask/src/determinism.rs` tests (negative rows, malformed table, target coverage, `run` against a temporary root) |
 | 189 | G | L1, L2 | `cargo xtask golden` against `assurance/golden/corpus/` (10 files); `xtask/src/golden.rs` tests, including `the_committed_goldens_match_a_fresh_render` |
 | 190 | T | bytes | the 26-row table `assurance/golden/determinism.tsv`; `cargo xtask determinism`; `xtask/src/corpus.rs` test |
+| 191 | T, F | n/a | `cargo xtask fuzz` html kind, seeds `assurance/fuzz-corpus/html/{rules,slots,blanks,chrome}.bin`; `xtask/src/fuzz_html*.rs` tests |
+| 192 | T, I | L3 | `crates/xlsx/tests/recalc_hidden.rs`, `tests/facade.rs`; openpyxl read `wb.calculation.fullCalcOnLoad` |
+| 193 | T, I | L3 | `crates/ir/tests/hidden.rs`, `crates/xlsx/tests/recalc_hidden.rs`, `crates/csv/tests/csv.rs`; openpyxl read `sheet_state` |
+| 194 | T, I | L2, L3 | `crates/layout/tests/parts.rs`, `crates/pdf/tests/pageref_links.rs`; `pdfinfo -dests`, `pdftotext`, Ghostscript on the written files (`FOLIO_ORACLE_DIR`); no PDF/A or PDF/UA validator |
+| 195 | T, I | L3 | `crates/pdf/tests/pageref_links.rs`; `pdfinfo -dests` and Ghostscript on the merged file |
+| 196 | T | n/a | `crates/ir/tests/consumer_feedback.rs`, `crates/ir/tests/columns.rs` |
+| 197 | T | n/a | `crates/ir/tests/consumer_feedback.rs` |
+| 198 | T | n/a | `crates/ir/tests/consumer_feedback.rs` |
+| 199 | T | n/a | `tests/facade.rs` |

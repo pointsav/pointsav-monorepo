@@ -9,7 +9,7 @@ use tool_folio_csv::CsvOptions;
 use tool_folio_ir::Target;
 use tool_folio_layout::Theme;
 use tool_folio_pdf::RenderOptions as PdfOptions;
-use tool_folio_xlsx::StyleMap;
+use tool_folio_xlsx::{StyleMap, XlsxOptions};
 
 /// Which faces PDF layout measures and embeds. DOCX and HTML name families and ignore this. New
 /// choices may be added: match with a wildcard arm.
@@ -43,6 +43,8 @@ pub struct Options {
     pub pdf: PdfOptions,
     /// Cell styles for XLSX.
     pub styles: StyleMap,
+    /// Workbook-level XLSX switches (recalculate on load).
+    pub xlsx: XlsxOptions,
     /// CSV dialect choices.
     pub csv: CsvOptions,
     /// Which sheet CSV writes (a CSV file holds one sheet).
@@ -58,6 +60,7 @@ impl Default for Options {
             level: Level::Default,
             pdf: PdfOptions::default(),
             styles: StyleMap::default(),
+            xlsx: XlsxOptions::default(),
             csv: CsvOptions::default(),
             csv_sheet: 0,
         }

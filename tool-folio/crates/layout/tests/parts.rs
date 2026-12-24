@@ -17,7 +17,7 @@ mod common;
 use common::{doc, para, para_in, section, setup, text, try_lay};
 use tool_folio_core::FolioError;
 use tool_folio_ir::{Block, BreakKind, Document, FieldKind, Inline, Section};
-use tool_folio_layout::{ItemKind, PageTree};
+use tool_folio_layout::{ItemKind, LinkTarget, PageTree};
 
 /// The text of one page, its text items joined in paint order.
 fn joined(t: &PageTree, page: usize) -> String {
@@ -190,5 +190,105 @@ fn a_page_reference_in_a_footer_and_later_in_the_body_resolves() {
     let t = try_lay(&doc(vec![s])).unwrap();
     for i in 0..3 {
         assert!(joined(&t, i).contains("Ends on 3"), "page {i}");
+    }
+}
+
+/// The text items of a tree as `(page, x, y, width, text)`, in paint order.
+fn text_items(t: &PageTree) -> Vec<(usize, i64, i64, i64, String)> {
+    let mut out = Vec::new();
+    for (p, page) in t.pages.iter().enumerate() {
+        for i in &page.items {
+            if let ItemKind::Text(x) = &i.kind {
+                out.push((p, i.x.raw(), i.y.raw(), x.width.raw(), x.text.clone()));
+            }
+        }
+    }
+    out
+}
+
+// REQ: FOLIO-REQ-194
+#[test]
+fn a_page_reference_is_an_internal_link_over_its_label() {
+    let t = try_lay(&binder()).unwrap();
+    // Three page references, all on the contents page, each a named link to its anchor.
+    let links = &t.pages[0].links;
+    let names: Vec<&LinkTarget> = links.iter().map(|l| &l.target).collect();
+    assert_eq!(
+        names,
+        [
+            &LinkTarget::Named("tab1_start".into()),
+            &LinkTarget::Named("tab2_detail".into()),
+            &LinkTarget::Named("tab3_start".into()),
+        ]
+    );
+    assert!(t.pages[1..].iter().all(|p| p.links.is_empty()));
+    // Each rectangle is the box of the label text, ascent to descent.
+    let labels = ["1", "3", "1"];
+    for (l, want) in links.iter().zip(labels) {
+        let item = t.pages[0]
+            .items
+            .iter()
+            .find(|i| i.node == l.node)
+            .expect("the label text");
+        let ItemKind::Text(x) = &item.kind else {
+            panic!("text")
+        };
+        assert_eq!(x.text, want);
+        assert_eq!((l.rect.x, l.rect.w), (item.x, x.width));
+        assert_eq!(l.rect.h, x.ascent.checked_add(x.descent).unwrap());
+        assert!(l.rect.w.raw() > 0);
+    }
+    // The destinations exist, on the pages the labels name (page label within the part).
+    for (name, page) in [("tab1_start", 1), ("tab2_detail", 5), ("tab3_start", 6)] {
+        let d = t.dests.iter().find(|d| d.name == name).unwrap();
+        assert_eq!(d.page, page, "{name}");
+    }
+}
+
+// REQ: FOLIO-REQ-194
+#[test]
+fn making_a_page_reference_a_link_changes_no_text_and_no_break() {
+    let with_refs = binder();
+    let mut plain = binder();
+    let labels = [
+        ("tab1_start", "1"),
+        ("tab2_detail", "3"),
+        ("tab3_start", "1"),
+    ];
+    let tool_folio_ir::Body::Flow(secs) = &mut plain.body else {
+        panic!("flow");
+    };
+    for b in &mut secs[0].blocks {
+        if let Block::Para(p) = b {
+            for inl in &mut p.inlines {
+                if let Inline::PageRef(n) = inl {
+                    let l = labels.iter().find(|(a, _)| a == n).unwrap().1;
+                    *inl = Inline::Text(l.into());
+                }
+            }
+        }
+    }
+    let (a, b) = (try_lay(&with_refs).unwrap(), try_lay(&plain).unwrap());
+    assert_eq!(a.pages.len(), b.pages.len());
+    assert_eq!(text_items(&a), text_items(&b));
+    assert_eq!(a.dests, b.dests);
+    for (pa, pb) in a.pages.iter().zip(&b.pages) {
+        assert_eq!((pa.label, pa.items.len()), (pb.label, pb.items.len()));
+    }
+    assert!(b.pages.iter().all(|p| p.links.is_empty()));
+}
+
+// REQ: FOLIO-REQ-194
+#[test]
+fn a_page_reference_in_a_footer_is_a_link_on_every_page() {
+    let mut s = tab("Tab 1", 3, Some(("tab1_end", 3)), false);
+    s.footer = vec![para_in(vec![
+        Inline::Text("Ends on ".into()),
+        Inline::PageRef("tab1_end".into()),
+    ])];
+    let t = try_lay(&doc(vec![s])).unwrap();
+    for p in &t.pages {
+        assert_eq!(p.links.len(), 1);
+        assert_eq!(p.links[0].target, LinkTarget::Named("tab1_end".into()));
     }
 }

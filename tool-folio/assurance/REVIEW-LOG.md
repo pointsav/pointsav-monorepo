@@ -290,3 +290,19 @@ Independent reviewer on an export of the commit; table and dump tampering (every
 - 5 `--print` ignored a failed repeat check: FIXED (it refuses). 6 `--bless` and `--print` with `all`: FIXED (rejected). 7 golden files keyed by name only: FIXED (relative path). 8 a flaky PDF part surfaced as a merge parse error: FIXED (parts are rendered twice before merging; message says "two renders differ").
 - 9 layout goldens use standard-14 fonts, pinned PDFs use Tinos: DOCUMENTED. 10 HAZARDS H-03 read as if the cross-host check existed: REWORDED. 11 the table did not record the toolchain: FIXED (comment line: rustc 1.95.0, x86_64-unknown-linux-gnu, stable, 64-bit little-endian; the second-host recipe says to record `rustc -vV` and the triple).
 - Open: REQ-003's two-host claim is still unverified (no second host); no PDF validator; the pins prove consistency, not correctness (a wrong but stable output would be pinned).
+
+## Re-baseline 2026-12-21: PDF page-reference links (REQ-194, 195)
+
+Operator approved the re-baseline in session on 2026-12-21. A resolved `Inline::PageRef` now carries a named GoTo link to its anchor, so any document with a PageRef writes a link annotation. Changed pins: `determinism.tsv` rows `flow-binder pdf` (43940 to 44627 bytes) and `merge-pdf pdf-merge` (251383 to 252141 bytes); golden `corpus/flow-binder.layout.txt` (two label lines change role from Paragraph to Link, two `link ... named` lines added; coordinates, widths and page breaks identical). The other 24 rows and all other goldens are unchanged. The new rows were produced by `cargo xtask determinism --print` and `cargo xtask golden --bless` and checked by diff against the old table (exactly two rows). Not independently reviewed yet; it goes into the next review with the XLSX recalculate and hidden-sheet commit. Open: no PDF/A or PDF/UA validator, and no viewer was used to follow a click; the structures were read with poppler and Ghostscript.
+
+## Review 20: XLSX recalculate and hidden sheets, PDF page-reference links, accounting fixes (commits 03c68b32b, 32c2b0a4d, 43b8e606c)
+
+Independent reviewer on an export of 43b8e606c: pristine gates (906 tests, clippy, xtask all, fmt), hostile anchor names (parentheses, backslash, non-ASCII, space, NUL, `))((`, 3000 characters) in plain, PDF/A-2b and PDF/UA output and across a four-part merge with shared names, header and footer PageRefs, XLSX with hidden sheets, odd sheet names, defined names and print areas read back with openpyxl, `ColWidth::percent` at every boundary, 23 mutants. No High finding; 21 mutants killed.
+
+- 1 `ColWidth::percent` rounding direction unpinned (`round` to `floor` survived): FIXED (`percent_rounds_half_away_from_zero_to_the_hundredth`).
+- 2 escaping of `\`, `(`, `)` in the link `/D` string and in the merge rename unpinned (dropping the backslash escape survived): FIXED (two tests asserting the raw bytes, plain and PDF/A-2b with UA, single part and merge).
+- 3 `ColWidth::percent(100.004)` is refused as over 100: LEFT, matches REQ-197.
+- 4 REQ-198 said space-only while the code refuses any whitespace: REWORDED, with tab and no-break-space tests.
+- 5 REQ-195 covered the merge for PDF/A-2b only: an A-3b merge case added; the writer offers no PDF/A-1b.
+- 6 a PageRef to an anchor inside the header or footer is an unknown anchor, and a PageRef cannot target another merged part: DOCUMENTED in CONSUMING.md (the first was observed by the reviewer and not tested by the fix).
+- Open: no Word, LibreOffice (installed but cannot load any xlsx here), PDF/A or PDF/UA validator; no viewer was used to follow a link; the reader fuzz is stopped by the trailer checksum, so forged files with a recomputed `/ID` were not tried on the link paths; release profile and second host not run by the reviewer.

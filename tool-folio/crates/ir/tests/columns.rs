@@ -369,6 +369,11 @@ fn validate_refuses_a_column_under_3_pt_whatever_the_theme() {
     let l = Limits::default();
     assert_eq!(MIN_COLUMN_EMU, 38_100, "3 pt");
     let refused = FolioError::Invalid("table column is narrower than 3 pt");
+    let pct_refused = || {
+        FolioError::Invalid(
+            "column width given as ColWidth::Percent is under the 3 pt minimum; Percent is in hundredths of a percent, so 2500 = 25 % (ColWidth::percent takes whole percent)",
+        )
+    };
     // The reviewer's two cases: 100 EMU beside an automatic column, and an automatic column left
     // with 0.01 % (0.024 pt) of the width.
     let a = None;
@@ -385,7 +390,7 @@ fn validate_refuses_a_column_under_3_pt_whatever_the_theme() {
     // 240 pt content: 1.25 % is exactly 3 pt, 1.24 % is under.
     let pct = |p| table(vec![spec(Percent(p), a), spec(Auto, a)]);
     assert!(validate(&doc(pct(125)), &l).is_ok());
-    assert_eq!(validate(&doc(pct(124)), &l).unwrap_err(), refused);
+    assert_eq!(validate(&doc(pct(124)), &l).unwrap_err(), pct_refused());
     let squeezed = table(vec![
         spec(Fixed(pt(120)), a),
         spec(Fixed(pt(118)), a),

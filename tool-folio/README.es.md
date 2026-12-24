@@ -8,14 +8,14 @@ Funcional; todos los crates están en la versión 0.1.0. Antes de la 1.0 pueden 
 
 | Salida | Crate | Estado |
 |---|---|---|
-| PDF | `tool-folio-pdf` | Etiquetado, estructura PDF/A, tipografía serif Tinos incrustada, compresión determinista, imágenes, recuadros de párrafo, encabezados y pies de página y portadas |
+| PDF | `tool-folio-pdf` | Etiquetado, estructura PDF/A, tipografía serif Tinos incrustada, compresión determinista, imágenes, recuadros de párrafo, encabezados y pies de página, portadas y enlaces (una referencia de página es un enlace interno a su ancla) |
 | DOCX | `tool-folio-docx` | Estilos, tablas, encabezados y pies, imágenes, márgenes por sección |
 | HTML | `tool-folio-html` | Salida con tema y notas de pérdida |
-| XLSX | `tool-folio-xlsx` | Libros con estilos y fórmulas |
+| XLSX | `tool-folio-xlsx` | Libros con estilos y fórmulas; hojas ocultas; recálculo opcional al abrir |
 | CSV | `tool-folio-csv` | Tablas |
 | Verificación de fórmulas | `tool-folio-calc` | Evaluador decimal exacto y verificador de valores en caché para fórmulas de hojas |
 
-El crate de fachada de la raíz (`src/lib.rs`) es `render(&Document, Target) -> Result<Artifact>` sobre los cinco crates de salida (una sola dependencia; los crates de salida pueden seguir usándose directamente). Está en la rama del clúster y se publica con el lote 4 de promoción; `CONSUMING.md` da la receta de copia fijada sin conexión. Aún no están disponibles: una tipografía sans incrustada, totales de página por parte, fusión de PDF y gráficos. Word no ha estado disponible para verificar la salida DOCX; LibreOffice y python-docx la abren. No se han ejecutado validadores de PDF/A ni de PDF/UA.
+El crate de fachada de la raíz (`src/lib.rs`) es `render(&Document, Target) -> Result<Artifact>` sobre los cinco crates de salida (una sola dependencia; los crates de salida pueden seguir usándose directamente). Está en canonical desde el lote 4 (`4c512840a3`); `CONSUMING.md` da la receta de copia fijada sin conexión. Aún no están disponibles: una tipografía sans incrustada, gráficos y la lectura de PDF que tool-folio no haya escrito. Word no ha estado disponible para verificar la salida DOCX; LibreOffice y python-docx la abren. No se han ejecutado validadores de PDF/A ni de PDF/UA.
 
 ## Uso
 

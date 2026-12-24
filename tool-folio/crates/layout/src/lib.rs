@@ -44,7 +44,7 @@
 //! page count of its own part and an `Inline::PageRef` the page label of the page its anchor is on,
 //! both as the previous pass found them (1 and 0 before the first count), so a document that uses
 //! either needs at least two passes; the passes go on until neither changes. A page reference to
-//! an anchor that no pass places is `Invalid`. A document that uses neither lays out as before.
+//! an anchor that no pass places is `Invalid`. A found page reference also carries a link to its anchor (a `LinkAnnot` over the label, role `Link`, same text and width), which the PDF backend writes as an internal link. A document that uses neither lays out as before.
 //!
 //! Table of contents: `Block::Field(FieldKind::Toc)` in a section body lists every heading of the
 //! document body (the IR field has no level range) with its page number, found by the same

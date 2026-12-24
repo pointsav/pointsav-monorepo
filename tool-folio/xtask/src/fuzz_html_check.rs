@@ -5,6 +5,7 @@
 //! code with the renderer: it re-parses the text and states, from the specification of the
 //! output, what may appear in it.
 
+use crate::fuzz_html_check_form::{class_known as form_class, Form};
 use std::collections::BTreeSet;
 
 /// The one policy the output may carry.
@@ -62,9 +63,13 @@ fn width_ok(v: &str) -> bool {
 
 /// True when `c` is a class the renderer can write: the shell classes, a role (`r-` and an
 /// encoded name), a spacer (`sp-` and EMU), a cell indent (`ci-` 1 to 8), a paragraph alignment
-/// (`al-`), a row role (`rr-`), a rule (`ru`, `rd`) or a paragraph box (`bx`, `bx-` and EMU).
+/// (`al-`), a row role (`rr-`), a rule (`ru`, `rd`), a paragraph box (`bx`, `bx-` and EMU), or a
+/// page-chrome rule, slot line or blank (see `fuzz_html_check_form`).
 fn class_known(c: &str) -> bool {
     let digits = |s: &str| !s.is_empty() && s.chars().all(|d| d.is_ascii_digit());
+    if form_class(c) {
+        return true;
+    }
     if let Some(n) = c.strip_prefix("toc-l") {
         return matches!(n, "1" | "2" | "3" | "4" | "5" | "6");
     }
@@ -109,7 +114,7 @@ fn class_known(c: &str) -> bool {
 }
 
 /// The properties a declaration in the stylesheet may set.
-const PROPERTIES: [&str; 41] = [
+const PROPERTIES: [&str; 42] = [
     "color-scheme",
     "--text",
     "--link",
@@ -151,6 +156,7 @@ const PROPERTIES: [&str; 41] = [
     "page-break-inside",
     "size",
     "display",
+    "flex",
 ];
 
 /// The declarations of a stylesheet: each is `property:value` with a known property and a value
@@ -267,6 +273,8 @@ fn attrs(tag: &str, mut s: &str, seen: &mut State) -> Result<(), String> {
 pub(crate) fn check(html: &str) -> Result<(), String> {
     let mut stack: Vec<String> = Vec::new();
     let mut seen = State::default();
+    let mut form = Form::default();
+    let mut css_text = String::new();
     let mut rest = html.strip_prefix("<!doctype html>\n").ok_or("no doctype")?;
     while let Some(i) = rest.find('<') {
         if !text_ok(rest.get(..i).unwrap_or("")) {
@@ -280,6 +288,7 @@ pub(crate) fn check(html: &str) -> Result<(), String> {
             if stack.pop().as_deref() != Some(name) {
                 return Err(format!("unbalanced </{name}>"));
             }
+            form.close(name, stack.len())?;
             continue;
         }
         let name: String = tag
@@ -290,6 +299,7 @@ pub(crate) fn check(html: &str) -> Result<(), String> {
             return Err(format!("bad or script tag {tag:?}"));
         }
         attrs(tag, tag.get(name.len()..).unwrap_or(""), &mut seen)?;
+        form.open(&name, tag, stack.len(), rest)?;
         if name == "style" {
             let end = rest.find("</style>").ok_or("unclosed style")?;
             let css = rest.get(..end).unwrap_or("");
@@ -297,6 +307,7 @@ pub(crate) fn check(html: &str) -> Result<(), String> {
                 return Err("style holds markup or an external reference".into());
             }
             css_declarations_ok(css)?;
+            css_text.push_str(css);
             rest = rest.get(end.saturating_add(8)..).unwrap_or("");
         } else if !VOID.contains(&name.as_str()) {
             stack.push(name);
@@ -308,6 +319,7 @@ pub(crate) fn check(html: &str) -> Result<(), String> {
             seen.policies
         ));
     }
+    form.finish(&css_text)?;
     if html.matches(CSP).count() != 1 || html.matches("Content-Security-Policy").count() != 1 {
         return Err("policy text is not exactly once".into());
     }

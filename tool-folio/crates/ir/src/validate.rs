@@ -41,6 +41,12 @@ pub fn validate(doc: &Document, limits: &Limits) -> Result<()> {
             if sheets.is_empty() {
                 return Err(FolioError::Invalid("workbook has no sheets"));
             }
+            if sheets.iter().all(|s| s.hidden) {
+                return Err(FolioError::Invalid("workbook has no visible sheet"));
+            }
+            if sheets.first().is_some_and(|s| s.hidden) {
+                return Err(FolioError::Invalid("the first sheet must not be hidden"));
+            }
             for (i, s) in sheets.iter().enumerate() {
                 check_sheet(s, limits, &mut cells)?;
                 let dup = sheets
@@ -283,7 +289,7 @@ fn check_table(t: &Table, limits: &Limits, cells: &mut usize, content: Emu) -> R
     check_grid(t.columns, &t.rows, limits, cells)?;
     // The widths must resolve against the width between the margins (this is also what layout and
     // the DOCX writer do, so a document that validates never fails to resolve there).
-    crate::columns::check_floor(&crate::column_edges(t, content)?)?;
+    crate::columns::check_floor(t, &crate::column_edges(t, content)?)?;
     let header = usize::try_from(t.repeat_header_rows).unwrap_or(usize::MAX);
     if header > t.rows.len() {
         return Err(FolioError::Invalid("more header rows than rows"));
@@ -381,6 +387,9 @@ fn check_cell(c: &Cell) -> Result<()> {
         return Err(FolioError::Invalid("justified text is for paragraphs"));
     }
     match &c.value {
+        CellValue::Number(n) if n.trim().is_empty() => Err(FolioError::Invalid(
+            "number is empty; use CellValue::Empty for a blank cell",
+        )),
         CellValue::Number(n) if !is_decimal(n) => {
             Err(FolioError::Invalid("number is not a plain decimal"))
         }

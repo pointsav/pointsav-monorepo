@@ -116,10 +116,20 @@ pub(crate) fn field_seg(
 
 /// A page reference as a segment: the label of the anchor's page as the previous pass found it, or
 /// `0` while it is not known yet (a later pass replaces it; an anchor that is never placed is an
-/// error once the passes settle).
+/// error once the passes settle). Once the anchor is found the segment is also a link to it
+/// (an internal link, in the style of the text around it, not drawn as a link), so a backend can
+/// make the label clickable; the text, its width and so the layout are the same either way.
 fn page_ref_seg(ic: &InlineCx<'_>, name: &str, base: Style, node: NodeId) -> Seg {
-    let label = ic.ctx.anchor_page(name).unwrap_or(0);
-    Seg::plain(label.to_string(), base, node, ic.role)
+    let found = ic.ctx.anchor_page(name);
+    let seg = Seg::plain(found.unwrap_or(0).to_string(), base, node, ic.role);
+    if found.is_some() {
+        return Seg {
+            link: Some(format!("#{name}")),
+            role: StructRole::Link,
+            ..seg
+        };
+    }
+    seg
 }
 
 /// The text of a table cell as one segment.

@@ -1145,6 +1145,34 @@ fn the_sum_of_the_parts_is_bounded_by_the_file_size_limit() {
 
 // REQ: FOLIO-REQ-180
 #[test]
+fn the_merged_output_is_bounded_by_the_file_size_limit() {
+    let b = three(&RenderOptions::default());
+    let sum: usize = b[..2].iter().map(Vec::len).sum();
+    let two = |limit: usize| {
+        merge_pdfs(
+            &parts(&b[..2], &TITLES),
+            &MergeOptions {
+                limits: Limits::default()
+                    .with_max_file_bytes(limit)
+                    .with_max_name_bytes(sum),
+                info: Info {
+                    keywords: Some("k".repeat(sum)),
+                    ..merge_opts().info
+                },
+                ..merge_opts()
+            },
+        )
+    };
+    let full = two(usize::MAX).unwrap().len();
+    // The keywords make the output larger than the parts: a limit that admits the parts but not
+    // the output is refused at the output.
+    assert!(full > sum);
+    assert_eq!(two(sum).err(), Some(FolioError::Limit("output size")));
+    assert_eq!(two(full).unwrap().len(), full);
+}
+
+// REQ: FOLIO-REQ-180
+#[test]
 fn part_title_length_and_part_count_are_limited() {
     let b = three(&RenderOptions::default());
     let max = Limits::default().max_name_bytes() * 8;

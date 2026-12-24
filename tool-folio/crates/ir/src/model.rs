@@ -5,7 +5,7 @@
 //! Styles are referenced by role name, never by inline formatting, so a token change
 //! restyles every output from one place.
 
-use tool_folio_core::{Emu, Ink};
+use tool_folio_core::{Emu, FolioError, Ink, Result};
 
 /// A whole document.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -359,7 +359,7 @@ pub enum Inline {
     Blank(Emu),
     /// The page number shown on the page that holds the named [`Inline::Anchor`] (its page label,
     /// so a part that restarts its numbering gives the page within the part). Resolved by a further
-    /// layout pass; DOCX writes a `PAGEREF` field. The name must not be empty.
+    /// layout pass; DOCX writes a `PAGEREF` field and PDF makes the label a link to the anchor. The name must not be empty.
     PageRef(String),
 }
 
@@ -427,10 +427,38 @@ pub enum Align {
 pub enum ColWidth {
     /// Takes an equal share of what the other columns leave over.
     Auto,
-    /// A share of the content width, in hundredths of a percent (2500 is 25 %), at least 1.
+    /// A share of the content width, in HUNDREDTHS of a percent (2500 is 25 %, 10000 is the whole
+    /// width), at least 1. It is not whole percent: `Percent(25)` is 0.25 % and is refused as too
+    /// narrow. To write whole percent use [`ColWidth::percent`].
     Percent(u32),
     /// An exact width, positive.
     Fixed(Emu),
+}
+
+impl ColWidth {
+    /// A share of the content width given in whole percent (`25.0` is 25 %, the same as
+    /// `Percent(2500)`), rounded to the nearest hundredth of a percent.
+    ///
+    /// # Errors
+    /// `Invalid` when `whole_percent` is not a number, is zero or negative, or rounds to less
+    /// than one hundredth of a percent (the same refusal as `Percent(0)`), and `Invalid` when it
+    /// is over 100 (the same refusal as percentages over 100 %).
+    pub fn percent(whole_percent: f64) -> Result<Self> {
+        if !whole_percent.is_finite() || whole_percent <= 0.0 {
+            return Err(FolioError::Invalid("column percentage must be positive"));
+        }
+        if whole_percent > 100.0 {
+            return Err(FolioError::Invalid("column percentages exceed 100 %"));
+        }
+        let hundredths = (whole_percent * 100.0).round();
+        if hundredths < 1.0 {
+            return Err(FolioError::Invalid("column percentage must be positive"));
+        }
+        // In 1.0 ..= 10000.0 after the checks above, so the conversion is exact.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let bp = hundredths as u32;
+        Ok(Self::Percent(bp))
+    }
 }
 
 /// The width and alignment of one table column.
@@ -568,6 +596,10 @@ pub struct Sheet {
     /// Print setup: orientation, fit, print area, title rows, margins and paper. The default
     /// sets none of it.
     pub print: crate::print::PrintSetup,
+    /// A hidden sheet (XLSX `state="hidden"`): it stays in the workbook, formulas can refer to it,
+    /// but Excel does not show its tab. At least one sheet must be visible and the first sheet,
+    /// which is the one selected on opening, must not be hidden. CSV may still write it.
+    pub hidden: bool,
 }
 
 /// A defined name referring to a range on a sheet.

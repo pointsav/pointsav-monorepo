@@ -823,3 +823,63 @@ fn parts_rendered_through_the_facade_merge_and_the_merge_can_be_merged_again() {
     );
     assert!(matches!(bad, Err(FolioError::Unsupported(_))), "{bad:?}");
 }
+
+// REQ: FOLIO-REQ-192
+#[test]
+fn recalc_on_load_reaches_the_xlsx_through_the_options() {
+    let plain = render(&workbook(), Target::Xlsx).unwrap();
+    let opts = Options {
+        xlsx: tool_folio::XlsxOptions::default().with_recalc_on_load(true),
+        ..Options::default()
+    };
+    let on = render_with(&workbook(), Target::Xlsx, &opts).unwrap();
+    assert_ne!(plain.bytes, on.bytes);
+    assert_eq!(
+        on.bytes,
+        tool_folio_xlsx::render_xlsx_opts(
+            &workbook(),
+            &opts.styles,
+            &opts.limits,
+            opts.level,
+            &opts.xlsx
+        )
+        .unwrap()
+    );
+}
+
+// REQ: FOLIO-REQ-199
+#[test]
+fn a_dense_table_size_is_set_through_a_theme_role_the_facade_can_name() {
+    // `RoleStyle` is re-exported by the facade, so a consumer can give a cell role a smaller size
+    // without naming the layout crate; the cells that carry the role are set smaller.
+    let mut doc = flow();
+    if let Body::Flow(sections) = &mut doc.body {
+        for s in sections {
+            for b in &mut s.blocks {
+                if let Block::Table(t) = b {
+                    for r in &mut t.rows {
+                        for c in &mut r.cells {
+                            c.role = "dense".into();
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut theme = Theme::standard();
+    theme.roles.insert(
+        "dense".into(),
+        tool_folio::RoleStyle {
+            size: Some(pts(7)),
+            ..tool_folio::RoleStyle::default()
+        },
+    );
+    let opts = Options {
+        theme,
+        ..Options::default()
+    };
+    let plain = render(&doc, Target::Pdf).unwrap();
+    let dense = render_with(&doc, Target::Pdf, &opts).unwrap();
+    assert_ne!(plain.bytes, dense.bytes);
+    assert!(dense.bytes.starts_with(b"%PDF-"));
+}

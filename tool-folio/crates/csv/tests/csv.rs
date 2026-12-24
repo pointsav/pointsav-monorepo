@@ -210,3 +210,25 @@ fn unneutralised_leading_minus_text_is_written_byte_for_byte() {
         "'-12.50,-12.50,2026-01-31\r\n"
     );
 }
+
+// REQ: FOLIO-REQ-193
+#[test]
+fn a_hidden_sheet_is_still_written_when_chosen() {
+    let mut d = book(vec![vec![text("a"), text("b")]]);
+    let Body::Workbook(sheets) = &mut d.body else {
+        unreachable!()
+    };
+    let mut second = sheets[0].clone();
+    second.name = "Lookup".into();
+    second.hidden = true;
+    second.rows = vec![Row {
+        cells: vec![text("h1"), text("h2")],
+        can_split: true,
+        role: tool_folio_ir::RowRole::Body,
+    }];
+    sheets.push(second);
+    let out =
+        String::from_utf8(render_csv(&d, 1, CsvOptions::default(), &Limits::default()).unwrap())
+            .unwrap();
+    assert_eq!(out, "h1,h2\r\n");
+}

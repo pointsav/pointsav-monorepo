@@ -72,11 +72,11 @@ pub use tool_folio_ir::{
     PageSetup, Pagination, Para, PrintSetup, Row, RowRole, RuleWeight, Section, Sheet, Slots,
     Table, Target,
 };
-pub use tool_folio_layout::{Fonts, Theme};
+pub use tool_folio_layout::{Fonts, ParaStyle, RoleStyle, TableRules, Theme};
 pub use tool_folio_pdf::{
     merge_pdfs, Info as PdfInfo, MergeOptions, MergePart, PdfA, RenderOptions as PdfOptions,
 };
-pub use tool_folio_xlsx::{CellStyle, StyleMap};
+pub use tool_folio_xlsx::{CellStyle, StyleMap, XlsxOptions};
 
 use tool_folio_ir::check_target;
 use tool_folio_layout::check_target_themed;
@@ -178,7 +178,7 @@ fn html(doc: &Document, opts: &Options) -> Result<(Vec<u8>, Vec<&'static str>)> 
 }
 
 fn xlsx(doc: &Document, opts: &Options) -> Result<Vec<u8>> {
-    tool_folio_xlsx::render_xlsx_with(doc, &opts.styles, &opts.limits, opts.level)
+    tool_folio_xlsx::render_xlsx_opts(doc, &opts.styles, &opts.limits, opts.level, &opts.xlsx)
         .map_err(backend(Target::Xlsx))
 }
 

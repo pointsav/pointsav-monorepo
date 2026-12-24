@@ -83,13 +83,14 @@ fn print_names(out: &mut String, idx: usize, sh: &Sheet) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn workbook_xml(sheets: &[Sheet]) -> Result<String> {
+pub(crate) fn workbook_xml(sheets: &[Sheet], recalc_on_load: bool) -> Result<String> {
     let mut s = format!("{DECL}<workbook xmlns=\"{NS}\" xmlns:r=\"{NS_R}\"><bookViews><workbookView/></bookViews><sheets>");
     for (i, sh) in sheets.iter().enumerate() {
         let n = i.saturating_add(1);
         s.push_str("<sheet name=\"");
         escape_into(&mut s, &sh.name)?;
-        write!(s, "\" sheetId=\"{n}\" r:id=\"rId{n}\"/>").ok();
+        let state = if sh.hidden { " state=\"hidden\"" } else { "" };
+        write!(s, "\" sheetId=\"{n}\"{state} r:id=\"rId{n}\"/>").ok();
     }
     s.push_str("</sheets>");
     let mut names = String::new();
@@ -105,6 +106,9 @@ pub(crate) fn workbook_xml(sheets: &[Sheet]) -> Result<String> {
     }
     if !names.is_empty() {
         write!(s, "<definedNames>{names}</definedNames>").ok();
+    }
+    if recalc_on_load {
+        s.push_str("<calcPr fullCalcOnLoad=\"1\"/>");
     }
     s.push_str("</workbook>");
     Ok(s)

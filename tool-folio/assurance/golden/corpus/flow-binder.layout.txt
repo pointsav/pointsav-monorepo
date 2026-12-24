@@ -2,9 +2,11 @@ pagetree pages=6 substituted=0
 page 0 section=0 label=1 size=3810000x3302000 margin=609600
   0.2.0.0.0 Footer x=609600 y=648977 text font=Regular size=114300 w=457429 asc=82067 desc=23660 ink=gray(0) "Contents"
   0.0.0.0 Paragraph x=609600 y=2572887 text font=Regular size=139700 w=1257998 asc=100305 desc=28918 ink=gray(0) "Tab 1 closing, page "
-  0.0.0.1 Paragraph x=1867598 y=2572887 text font=Regular size=139700 w=77673 asc=100305 desc=28918 ink=gray(0) "2"
+  0.0.0.1 Link x=1867598 y=2572887 text font=Regular size=139700 w=77673 asc=100305 desc=28918 ink=gray(0) "2"
   0.0.1.0 Paragraph x=609600 y=2329047 text font=Regular size=139700 w=1257998 asc=100305 desc=28918 ink=gray(0) "Tab 2 closing, page "
-  0.0.1.1 Paragraph x=1867598 y=2329047 text font=Regular size=139700 w=77673 asc=100305 desc=28918 ink=gray(0) "3"
+  0.0.1.1 Link x=1867598 y=2329047 text font=Regular size=139700 w=77673 asc=100305 desc=28918 ink=gray(0) "3"
+  0.0.0.1 link x=1867598 y=2543969 w=77673 h=129223 named "t1"
+  0.0.1.1 link x=1867598 y=2300129 w=77673 h=129223 named "t2"
 page 1 section=1 label=1 size=3810000x3302000 margin=609600
   edge_band x=0 y=1651000 w=152400 h=1143000 fill=rgb(0,90,160)
   1.1.0.0.0 Header x=609600 y=2594617 text font=Regular size=114300 w=508178 asc=82067 desc=23660 ink=gray(0) "First page"
