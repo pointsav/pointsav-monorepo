@@ -15,8 +15,9 @@ publish = false
 
 [dependencies]
 # Frontmatter is real YAML (nested lists, block scalars, escapes); a hand-written reader misreads
-# about one real page in ten. This is the crate's only third-party dependency.
-serde_yaml = "0.9"
+# about one real page in ten. yaml-rust2 is the crate's only third-party dependency: pure Rust, no
+# unsafe code in its source, its optional character-set feature turned off.
+yaml-rust2 = { version = "0.13", default-features = false }
 tool-precedent-core = { path = "../tool-precedent-core" }
 
 [lib]

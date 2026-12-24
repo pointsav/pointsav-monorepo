@@ -6,12 +6,14 @@
 //! links, generated blocks and index checks belong to the tools for those kinds, which depend on
 //! this crate for the reading.
 
+#![forbid(unsafe_code)]
+
 pub mod frontmatter;
 pub mod markdown;
 pub mod page;
 pub mod scan;
 
-pub use frontmatter::{Frontmatter, FrontmatterState};
+pub use frontmatter::{Frontmatter, FrontmatterState, Value};
 pub use page::Page;
 pub use scan::{scan, Report};
 

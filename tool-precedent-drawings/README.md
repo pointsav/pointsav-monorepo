@@ -7,7 +7,7 @@ Phase 0. What exists: the catalog scan and an IFC (ISO 10303-21) entity counter.
 ## What it does
 
 - Scans `inputs/` and `outputs/` under the data root. It reads `.ifc` and `.fcstd` files, groups them by their name without the version suffix (`_JW`, `_MW`, `_V`, `_rev`), and guesses a category from the name (KeyPlan, Tile, FloorPlate, SitePlan, Elevation, Section, Detail).
-- Each row holds the drawing, its category, how many files are in the group, one sample file, and the IFC entity counts of that sample. Native `.fcstd` files are counted but not opened.
+- Each row holds the drawing, its category, how many files are in the group, one sample file (the first path in byte order, so the same files give the same catalog every run), the IFC entity counts of that sample, and a note saying why the counts are empty when the sample could not be opened, read or parsed. The IFC file is read a block at a time with a small, fixed memory, and a `;` or `/*` inside a string does not split a statement or start a comment. Native `.fcstd` files are counted but not opened. The CSV is written whole or not at all, and a folder that cannot be created is an error.
 - Zero dependencies beyond `tool-precedent-core`, which supplies the CSV code.
 
 ## Command
@@ -21,3 +21,5 @@ Phase 0. What exists: the catalog scan and an IFC (ISO 10303-21) entity counter.
 - Counts and names only; it does not copy a drawing.
 
 Apache-2.0. Owner: project-precedent.
+
+The crate forbids unsafe code (`#![forbid(unsafe_code)]` in `lib.rs` and `main.rs`); it had none.

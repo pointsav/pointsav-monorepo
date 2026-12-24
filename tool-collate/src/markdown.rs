@@ -43,10 +43,16 @@ pub struct Table {
     pub offset: usize,
 }
 
+/// ATX headings outside fenced code blocks (a `#` comment in a shell example is not a heading).
 pub fn headings(body: &str) -> Vec<Heading> {
+    let fences = code_blocks(body);
     let mut out = Vec::new();
     let mut offset = 0usize;
     for line in body.split_inclusive('\n') {
+        if fences.iter().any(|b| offset >= b.offset && offset < b.end) {
+            offset += line.len();
+            continue;
+        }
         let trimmed = line.trim_end_matches(['\n', '\r']);
         let stripped = trimmed.trim_start();
         if let Some(hashes) = leading_hashes(stripped) {
@@ -78,36 +84,107 @@ fn leading_hashes(s: &str) -> Option<usize> {
     }
 }
 
+/// Links `[text](destination)` outside inline code spans. The destination is read as a Markdown
+/// reader does: `<...>` form, balanced parentheses, an optional title after a space dropped. It must
+/// close on the same line within 2,048 bytes. The scan is linear in the size of the page.
 pub fn markdown_links(body: &str) -> Vec<MarkdownLink> {
     let mut out = Vec::new();
     let bytes = body.as_bytes();
     let mut i = 0;
+    // The first `]` found from an earlier `[`: still the first `]` for every later `[` before it.
+    let mut close_cache: Option<Option<usize>> = None;
     while i < bytes.len() {
-        // Skip double brackets -- `[[...]]` would otherwise be misread as `[` + a nested `[...]`.
-        if bytes[i] == b'[' && bytes.get(i + 1) == Some(&b'[') {
-            i += 2;
-            continue;
-        }
-        if bytes[i] == b'[' {
-            if let Some(close) = body[i + 1..].find(']') {
-                let text_end = i + 1 + close;
-                if body.as_bytes().get(text_end + 1) == Some(&b'(') {
-                    if let Some(paren_close) = body[text_end + 2..].find(')') {
-                        let url_end = text_end + 2 + paren_close;
-                        out.push(MarkdownLink {
-                            text: body[i + 1..text_end].to_string(),
-                            url: body[text_end + 2..url_end].to_string(),
-                            offset: i,
-                        });
-                        i = url_end + 1;
-                        continue;
+        match bytes[i] {
+            b'`' => i = skip_code_span(bytes, i),
+            // `[[...]]` would otherwise be misread as `[` + a nested `[...]`.
+            b'[' if bytes.get(i + 1) == Some(&b'[') => i += 2,
+            b'[' => {
+                let close = match close_cache {
+                    Some(Some(c)) if c > i => Some(c),
+                    Some(None) => None,
+                    _ => {
+                        let found = bytes[i + 1..]
+                            .iter()
+                            .position(|&b| b == b']')
+                            .map(|p| i + 1 + p);
+                        close_cache = Some(found);
+                        found
+                    }
+                };
+                if let Some(text_end) = close {
+                    if bytes.get(text_end + 1) == Some(&b'(') {
+                        if let Some((url, next)) = destination(body, text_end + 2) {
+                            out.push(MarkdownLink {
+                                text: body[i + 1..text_end].to_string(),
+                                url,
+                                offset: i,
+                            });
+                            i = next;
+                            continue;
+                        }
                     }
                 }
+                i += 1;
             }
+            _ => i += 1,
         }
-        i += 1;
     }
     out
+}
+
+/// After a run of backticks at `i`: the position after the closing run of the same length on the
+/// same line, or after the opening run when there is none.
+fn skip_code_span(bytes: &[u8], i: usize) -> usize {
+    let run = bytes[i..].iter().take_while(|&&b| b == b'`').count();
+    let after = i + run;
+    let line_end = bytes[after..]
+        .iter()
+        .position(|&b| b == b'\n')
+        .map_or(bytes.len(), |p| after + p);
+    let mut j = after;
+    while j < line_end {
+        if bytes[j] == b'`' {
+            let r = bytes[j..line_end]
+                .iter()
+                .take_while(|&&b| b == b'`')
+                .count();
+            if r == run {
+                return j + r;
+            }
+            j += r;
+        } else {
+            j += 1;
+        }
+    }
+    after
+}
+
+/// The destination of a link whose `(` is just before `start`: (destination, position after the
+/// closing parenthesis). `None` when it does not close on the same line within 2,048 bytes.
+fn destination(body: &str, start: usize) -> Option<(String, usize)> {
+    let bytes = body.as_bytes();
+    let limit = (start + 2048).min(bytes.len());
+    let mut depth = 0usize;
+    let mut j = start;
+    while j < limit {
+        match bytes[j] {
+            b'\n' => return None,
+            b'\\' => j += 1,
+            b'(' => depth += 1,
+            b')' if depth == 0 => {
+                let inner = body[start..j].trim();
+                let url = match inner.strip_prefix('<') {
+                    Some(r) => r.split('>').next().unwrap_or(""),
+                    None => inner.split_whitespace().next().unwrap_or(""),
+                };
+                return Some((url.to_string(), j + 1));
+            }
+            b')' => depth -= 1,
+            _ => {}
+        }
+        j += 1;
+    }
+    None
 }
 
 pub fn code_blocks(body: &str) -> Vec<CodeBlock> {
@@ -148,12 +225,13 @@ pub fn code_blocks(body: &str) -> Vec<CodeBlock> {
 
 pub fn tables(body: &str) -> Vec<Table> {
     let mut out = Vec::new();
-    let lines: Vec<&str> = body.lines().collect();
+    let mut lines: Vec<&str> = Vec::new();
+    let mut line_offsets = Vec::new();
     let mut offset = 0usize;
-    let mut line_offsets = Vec::with_capacity(lines.len());
-    for l in &lines {
+    for raw in body.split_inclusive('\n') {
         line_offsets.push(offset);
-        offset += l.len() + 1;
+        lines.push(raw.trim_end_matches(['\n', '\r']));
+        offset += raw.len();
     }
     let mut i = 0;
     while i + 1 < lines.len() {
@@ -251,5 +329,50 @@ mod tests {
         let ts = tables("| a | b | c |\n|---|---|---|\n| 1 | 2 | 3 |\n| 4 | 5 | 6 |\n");
         assert_eq!(ts.len(), 1);
         assert_eq!((ts[0].columns, ts[0].rows), (3, 2));
+    }
+
+    #[test]
+    fn a_hash_line_inside_a_fence_is_not_a_heading() {
+        let hs = headings("```bash\n# install deps\nmake\n```\n# Real\n");
+        assert_eq!(hs.len(), 1);
+        assert_eq!((hs[0].text.as_str(), hs[0].offset), ("Real", 32));
+    }
+
+    #[test]
+    fn table_offsets_are_true_with_crlf_lines() {
+        let lead = "a\r\nb\r\nc\r\n";
+        let body = format!("{lead}| a | b |\r\n|---|---|\r\n| 1 | 2 |\r\n");
+        let ts = tables(&body);
+        assert_eq!(ts.len(), 1);
+        assert_eq!(ts[0].offset, lead.len());
+        assert_eq!((ts[0].columns, ts[0].rows), (2, 1));
+    }
+
+    #[test]
+    fn the_link_scan_is_linear() {
+        // before the fix the first pattern alone took about 8 seconds
+        let t0 = std::time::Instant::now();
+        let n = markdown_links(&"[x ".repeat(160_000)).len()
+            + markdown_links(&"[a](".repeat(30_000)).len()
+            + markdown_links(&format!("{}]", "[x ".repeat(160_000))).len();
+        assert_eq!(n, 0);
+        assert!(t0.elapsed().as_secs() < 3, "{:?}", t0.elapsed());
+    }
+
+    #[test]
+    fn destinations_with_a_title_angle_brackets_or_parentheses() {
+        let ls =
+            markdown_links("[a](b.md \"title\") [c](<d e.md>) [f](g(h).md) [i](j.md 'x') [k](l.md");
+        let urls: Vec<&str> = ls.iter().map(|l| l.url.as_str()).collect();
+        assert_eq!(urls, ["b.md", "d e.md", "g(h).md", "j.md"]);
+    }
+
+    #[test]
+    fn a_link_inside_an_inline_code_span_is_not_a_link() {
+        let ls = markdown_links(
+            "use `[x](y.md)` or ``[p](q.md)`` but [r](s.md) and `unclosed [t](u.md)",
+        );
+        let urls: Vec<&str> = ls.iter().map(|l| l.url.as_str()).collect();
+        assert_eq!(urls, ["s.md", "u.md"]);
     }
 }

@@ -1,0 +1,2 @@
+# FreeCAD and FCStd are product and file-type names, not code in doc comments.
+doc-valid-idents = ["FreeCAD", "FCStd", ".."]

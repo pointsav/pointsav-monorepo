@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
 //! Root-confined file tree: every path is relative to a root and cannot escape it (no absolute
 //! paths, no `..`, no symlink that resolves outside). Writes are atomic (temp file in the same
-//! directory, then rename) and optionally guarded by the stamp (mtime + length) from the read.
+//! directory, synced, then renamed; an existing file keeps its permissions) and optionally
+//! guarded by the stamp (mtime + length) from the read.
 
 use crate::error::{CoreError, Result};
 use std::fs;
@@ -92,8 +93,12 @@ impl Root {
         Ok((crate::csv::read_text(&p)?, stamp))
     }
 
-    /// Atomically replace (or create) `rel`. If `expected` is given, the file must still carry
-    /// that stamp, otherwise `Stale`. Missing parent directories are created inside the root.
+    /// Atomically replace (or create) `rel`: a temporary file beside it is written, synced to disk
+    /// and renamed over the target, and the permissions of an existing target are kept (the same
+    /// writer as `csv::write_file_atomic`). If `expected` is given, the file must still carry that
+    /// stamp, otherwise `Stale`. The stamp check guards against writing over a changed read; it is
+    /// not a lock, so two writers racing between the check and the rename can both pass it.
+    /// Missing parent directories are created inside the root.
     ///
     /// # Errors
     /// `rel` leaves the root, the stamp no longer matches (`Stale`), or the file cannot be written.
@@ -111,16 +116,7 @@ impl Root {
         if !fs::canonicalize(dir)?.starts_with(&self.base) {
             return Err(CoreError::OutsideRoot(rel.to_string()));
         }
-        let name = p
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let tmp = dir.join(format!(".{name}.tmp.{}", std::process::id()));
-        let res = fs::write(&tmp, content).and_then(|()| fs::rename(&tmp, &p));
-        if res.is_err() {
-            let _ = fs::remove_file(&tmp);
-        }
-        res?;
+        crate::csv::write_file_atomic(&p, content)?;
         self.stamp(rel)
     }
 }
@@ -173,6 +169,21 @@ mod tests {
         assert!(!outside.join("x.txt").exists());
         let _ = fs::remove_dir_all(d);
         let _ = fs::remove_dir_all(outside);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_rewrite_keeps_the_permissions_of_the_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = scratch();
+        let r = Root::new(&d).unwrap();
+        r.write_atomic("a.csv", "one\n", None).unwrap();
+        fs::set_permissions(d.join("a.csv"), fs::Permissions::from_mode(0o600)).unwrap();
+        r.write_atomic("a.csv", "two\n", None).unwrap();
+        let mode = fs::metadata(d.join("a.csv")).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        assert_eq!(r.read("a.csv").unwrap().0, "two\n");
+        let _ = fs::remove_dir_all(d);
     }
 
     #[test]

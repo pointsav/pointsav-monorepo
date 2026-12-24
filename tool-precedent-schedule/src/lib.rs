@@ -14,6 +14,7 @@
 //! `BTreeMap`/`BTreeSet`, so bare-metal protection domains can build with
 //! `--no-default-features`. Iteration order of internal maps never reaches the output
 //! (ready tasks are sorted), so results are identical to the earlier `HashMap` build.
+#![forbid(unsafe_code)]
 #![cfg_attr(not(feature = "std"), no_std)]
 
 extern crate alloc;

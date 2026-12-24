@@ -70,8 +70,32 @@ fn classify(url: &str) -> Kind {
     if target.is_empty() {
         Kind::NotChecked
     } else {
-        Kind::Relative(target.to_string())
+        Kind::Relative(percent_decode(target))
     }
+}
+
+/// `%20` and the like, as a browser would read them; bytes that are not valid UTF-8 once decoded
+/// leave the target as written.
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = |c: u8| (c as char).to_digit(16);
+        if b[i] == b'%' {
+            if let (Some(h), Some(l)) = (
+                b.get(i + 1).and_then(|&c| hex(c)),
+                b.get(i + 2).and_then(|&c| hex(c)),
+            ) {
+                out.push((h * 16 + l) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| s.to_string())
 }
 
 /// Resolve `target` against the page's own folder. `None` when it climbs above the root.
@@ -161,6 +185,13 @@ mod tests {
         assert!(matches!(classify("#top"), Kind::NotChecked));
         assert!(matches!(classify("/site/page"), Kind::NotChecked));
         assert!(matches!(classify("a.md#part"), Kind::Relative(t) if t == "a.md"));
+    }
+
+    #[test]
+    fn a_percent_encoded_target_is_decoded_before_it_is_looked_for() {
+        assert!(matches!(classify("a%20b.md"), Kind::Relative(t) if t == "a b.md"));
+        assert!(matches!(classify("a%zzb.md"), Kind::Relative(t) if t == "a%zzb.md"));
+        assert!(matches!(classify("a%FFb.md"), Kind::Relative(t) if t == "a%FFb.md"));
     }
 
     #[test]

@@ -31,34 +31,165 @@ impl fmt::Display for IfcParseError {
 /// Entity-type counts from one IFC file's `DATA;` section, keyed by the
 /// entity keyword exactly as it appears in the file (e.g. `IFCWALL`,
 /// `IFCDOOR`) -- deterministic order via `BTreeMap`.
+///
+/// # Errors
+/// There is no `DATA;` statement, or the section holds no `#id=ENTITY(...)` instance.
 pub fn parse_entity_counts(source: &str) -> Result<BTreeMap<String, usize>, IfcParseError> {
-    let stripped = strip_step_comments(source);
+    parse_entity_counts_reader(source.as_bytes())
+}
 
-    let data_start = stripped.find("DATA;").ok_or_else(|| IfcParseError {
-        message: "no DATA; section found -- not a well-formed STEP physical file".to_string(),
-    })?;
-    let after_data = &stripped[data_start + "DATA;".len()..];
-    let data_end = after_data.find("ENDSEC;").unwrap_or(after_data.len());
-    let data_section = &after_data[..data_end];
+/// How many bytes of each statement are kept: enough for `#<id>=<ENTITY-TYPE>(`.
+const PREFIX_BYTES: usize = 160;
 
-    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-    for statement in data_section.split(';') {
-        let statement = statement.trim();
-        if statement.is_empty() {
-            continue;
-        }
-        if let Some(entity_type) = extract_entity_type(statement) {
-            *counts.entry(entity_type).or_insert(0) += 1;
+/// Where the reader is in the bytes of the file. STEP strings are `'...'` with a doubled
+/// apostrophe inside; comments are `/* ... */` and do not nest; both can hold a `;`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Code,
+    Str,
+    StrQuote,
+    Slash,
+    Comment,
+    CommentStar,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    BeforeData,
+    InData,
+    Done,
+}
+
+/// The state of one pass over a file: it never holds more than one statement prefix.
+struct Reader {
+    mode: Mode,
+    phase: Phase,
+    prefix: Vec<u8>,
+    counts: BTreeMap<String, usize>,
+}
+
+impl Reader {
+    fn new() -> Self {
+        Reader {
+            mode: Mode::Code,
+            phase: Phase::BeforeData,
+            prefix: Vec::with_capacity(PREFIX_BYTES),
+            counts: BTreeMap::new(),
         }
     }
 
-    if counts.is_empty() {
+    fn keep(&mut self, b: u8) {
+        if self.prefix.len() < PREFIX_BYTES {
+            self.prefix.push(b);
+        }
+    }
+
+    /// A statement ended at a `;` outside any string or comment.
+    fn end_statement(&mut self) {
+        let text = String::from_utf8_lossy(&self.prefix).into_owned();
+        let stmt = text.trim();
+        match self.phase {
+            Phase::BeforeData => {
+                if stmt == "DATA" {
+                    self.phase = Phase::InData;
+                }
+            }
+            Phase::InData => {
+                if stmt == "ENDSEC" {
+                    self.phase = Phase::Done;
+                } else if let Some(t) = extract_entity_type(stmt) {
+                    *self.counts.entry(t).or_insert(0) += 1;
+                }
+            }
+            Phase::Done => {}
+        }
+        self.prefix.clear();
+    }
+
+    fn step(&mut self, b: u8) {
+        match self.mode {
+            Mode::Code => match b {
+                b'\'' => self.mode = Mode::Str,
+                b'/' => self.mode = Mode::Slash,
+                b';' => self.end_statement(),
+                _ => self.keep(b),
+            },
+            Mode::Slash => {
+                if b == b'*' {
+                    self.mode = Mode::Comment;
+                } else {
+                    self.keep(b'/');
+                    self.mode = Mode::Code;
+                    self.step(b);
+                }
+            }
+            Mode::Comment => {
+                if b == b'*' {
+                    self.mode = Mode::CommentStar;
+                }
+            }
+            Mode::CommentStar => {
+                self.mode = match b {
+                    b'/' => Mode::Code,
+                    b'*' => Mode::CommentStar,
+                    _ => Mode::Comment,
+                };
+            }
+            Mode::Str => {
+                if b == b'\'' {
+                    self.mode = Mode::StrQuote;
+                }
+            }
+            Mode::StrQuote => {
+                if b == b'\'' {
+                    self.mode = Mode::Str;
+                } else {
+                    self.mode = Mode::Code;
+                    self.step(b);
+                }
+            }
+        }
+    }
+}
+
+/// The same count, read from any byte source, a block at a time: memory stays small whatever
+/// the file's size, and the read stops at `ENDSEC;` after the data. A `;` inside a string or
+/// a comment does not end a statement, and `DATA;` is found only as a statement of its own.
+///
+/// # Errors
+/// The source cannot be read, there is no `DATA;` statement, or the section holds no
+/// `#id=ENTITY(...)` instance.
+pub fn parse_entity_counts_reader<R: std::io::Read>(
+    mut source: R,
+) -> Result<BTreeMap<String, usize>, IfcParseError> {
+    let mut r = Reader::new();
+    let mut block = vec![0u8; 64 * 1024];
+    while r.phase != Phase::Done {
+        let n = source.read(&mut block).map_err(|e| IfcParseError {
+            message: format!("read error: {e}"),
+        })?;
+        if n == 0 {
+            break;
+        }
+        for &b in block.get(..n).unwrap_or_default() {
+            if r.phase == Phase::Done {
+                break;
+            }
+            r.step(b);
+        }
+    }
+    if r.phase == Phase::BeforeData {
+        return Err(IfcParseError {
+            message: "no DATA; section found -- not a well-formed STEP physical file".to_string(),
+        });
+    }
+    if r.counts.is_empty() {
         return Err(IfcParseError {
             message: "DATA; section present but no #id=ENTITY(...) instances recognized"
                 .to_string(),
         });
     }
-    Ok(counts)
+    Ok(r.counts)
 }
 
 /// `#123=IFCWALL(...)` -> `Some("IFCWALL")`. Returns `None` for a statement
@@ -82,27 +213,6 @@ fn extract_entity_type(statement: &str) -> Option<String> {
         return None;
     }
     Some(entity_type.to_string())
-}
-
-/// Strips `/* ... */` block comments, which real-world STEP files
-/// (including FreeCAD's exporter) use freely.
-fn strip_step_comments(source: &str) -> String {
-    let mut out = String::with_capacity(source.len());
-    let mut chars = source.chars().peekable();
-    while let Some(c) = chars.next() {
-        if c == '/' && chars.peek() == Some(&'*') {
-            chars.next();
-            while let Some(c2) = chars.next() {
-                if c2 == '*' && chars.peek() == Some(&'/') {
-                    chars.next();
-                    break;
-                }
-            }
-        } else {
-            out.push(c);
-        }
-    }
-    out
 }
 
 #[cfg(test)]
@@ -146,5 +256,57 @@ mod tests {
         let src = "DATA;\n#1=IFCWALL('g',$,$);\n$;\n#2=IFCDOOR('g2',$,$);\nENDSEC;";
         let counts = parse_entity_counts(src).unwrap();
         assert_eq!(counts.len(), 2);
+    }
+
+    #[test]
+    fn a_semicolon_inside_a_string_does_not_split_a_statement() {
+        let src = "DATA;\n#1=IFCWALL('a;b',$,$);\n#2=IFCDOOR('it''s; fine',$,$);\nENDSEC;";
+        let counts = parse_entity_counts(src).unwrap();
+        assert_eq!(counts.get("IFCWALL"), Some(&1));
+        assert_eq!(counts.get("IFCDOOR"), Some(&1));
+        assert_eq!(counts.len(), 2);
+    }
+
+    #[test]
+    fn a_comment_marker_inside_a_string_does_not_start_a_comment() {
+        let src = "DATA;\n#1=IFCWALL('/* not a comment',$,$);\n#2=IFCDOOR('x',$,$);\nENDSEC;";
+        let counts = parse_entity_counts(src).unwrap();
+        assert_eq!(
+            (counts.get("IFCWALL"), counts.get("IFCDOOR")),
+            (Some(&1), Some(&1))
+        );
+    }
+
+    #[test]
+    fn data_and_endsec_are_statements_not_text_inside_a_string() {
+        let src = "HEADER;\nFILE_NAME('DATA; trap ENDSEC;');\nENDSEC;\nDATA;\n#1=IFCWALL('g',$,$);\nENDSEC;\n#9=IFCNOISE();";
+        let counts = parse_entity_counts(src).unwrap();
+        assert_eq!(counts.len(), 1);
+        assert_eq!(counts.get("IFCWALL"), Some(&1));
+    }
+
+    #[test]
+    fn a_non_utf8_byte_and_a_very_long_statement_are_handled() {
+        let mut bytes = b"DATA;\n#1=IFCWALL('".to_vec();
+        bytes.extend_from_slice(&[0xff, 0xfe]);
+        bytes.extend(std::iter::repeat_n(b'x', 200_000));
+        bytes.extend_from_slice(b"',$,$);\n#2=IFCDOOR('g',$,$);\nENDSEC;");
+        let counts = parse_entity_counts_reader(&bytes[..]).unwrap();
+        assert_eq!(
+            (counts.get("IFCWALL"), counts.get("IFCDOOR")),
+            (Some(&1), Some(&1))
+        );
+    }
+
+    #[test]
+    fn a_read_error_is_reported_not_hidden() {
+        struct Broken;
+        impl std::io::Read for Broken {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::other("disk gone"))
+            }
+        }
+        let e = parse_entity_counts_reader(Broken).unwrap_err();
+        assert!(e.message.contains("read error"), "{}", e.message);
     }
 }

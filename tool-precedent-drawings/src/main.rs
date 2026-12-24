@@ -17,6 +17,8 @@
 //! cannot tell, it refuses. A zero-remote repo (every business-admin archive)
 //! passes.
 
+#![forbid(unsafe_code)]
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 use tool_precedent_drawings::{catalog, guard};
@@ -44,12 +46,11 @@ fn flag_value(args: &[String], name: &str) -> Option<String> {
 }
 
 fn run_catalog(args: &[String]) -> ExitCode {
-    let root = flag_value(args, "--root")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("."));
-    let out = flag_value(args, "--out")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| root.join("precedent").join("drawings.csv"));
+    let root = flag_value(args, "--root").map_or_else(|| PathBuf::from("."), PathBuf::from);
+    let out = flag_value(args, "--out").map_or_else(
+        || root.join("precedent").join("drawings.csv"),
+        PathBuf::from,
+    );
 
     if let Some(reason) = guard::refusal(&out) {
         eprintln!(
@@ -62,7 +63,10 @@ fn run_catalog(args: &[String]) -> ExitCode {
 
     let rows = catalog::scan(&root);
     if let Some(parent) = out.parent() {
-        let _ = std::fs::create_dir_all(parent);
+        if let Err(e) = std::fs::create_dir_all(parent) {
+            eprintln!("error creating {}: {e}", parent.display());
+            return ExitCode::FAILURE;
+        }
     }
     match catalog::write_csv(&rows, &out) {
         Ok(()) => {

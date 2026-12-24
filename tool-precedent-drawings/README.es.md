@@ -7,7 +7,7 @@ Fase 0. Lo que existe: el recorrido del catálogo y un contador de entidades IFC
 ## Qué hace
 
 - Recorre `inputs/` y `outputs/` bajo la raíz de datos. Lee archivos `.ifc` y `.fcstd`, los agrupa por su nombre sin el sufijo de versión (`_JW`, `_MW`, `_V`, `_rev`) y adivina una categoría a partir del nombre (KeyPlan, Tile, FloorPlate, SitePlan, Elevation, Section, Detail).
-- Cada fila contiene el plano, su categoría, cuántos archivos hay en el grupo, un archivo de muestra y los conteos de entidades IFC de esa muestra. Los archivos nativos `.fcstd` se cuentan pero no se abren.
+- Cada fila contiene el plano, su categoría, cuántos archivos hay en el grupo, un archivo de muestra (el primer camino en orden de bytes, de modo que los mismos archivos dan el mismo catálogo en cada ejecución), los conteos de entidades IFC de esa muestra y una nota que dice por qué los conteos están vacíos cuando la muestra no se pudo abrir, leer o analizar. El archivo IFC se lee por bloques con una memoria pequeña y fija, y un `;` o `/*` dentro de una cadena no divide una sentencia ni abre un comentario. Los archivos nativos `.fcstd` se cuentan pero no se abren.
 - Sin dependencias salvo `tool-precedent-core`, que aporta el código CSV.
 
 ## Comando
@@ -21,3 +21,5 @@ Fase 0. Lo que existe: el recorrido del catálogo y un contador de entidades IFC
 - Solo conteos y nombres; no copia un plano.
 
 Apache-2.0. Responsable: project-precedent.
+
+El crate prohíbe el código unsafe (`#![forbid(unsafe_code)]` en `lib.rs` y `main.rs`); no tenía ninguno.

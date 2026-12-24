@@ -6,7 +6,76 @@
 
 use std::collections::BTreeMap;
 
-use serde_yaml::Value;
+use yaml_rust2::{Yaml, YamlLoader};
+
+/// Deepest nesting of lists and maps in one block that is read. A block nested deeper is Invalid.
+/// The parser has its own limit; this one keeps the copy into [`Value`] and its drop shallow.
+const MAX_DEPTH: usize = 64;
+
+/// One YAML value, as the crate hands it out. Numbers are not interpreted beyond whole numbers and
+/// the text of a decimal. An alias (`*name`) reads as the value it names.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Value {
+    Null,
+    Bool(bool),
+    Integer(i64),
+    /// A decimal number, as written (`1.5`, `1e3`, `.inf`).
+    Float(String),
+    String(String),
+    Sequence(Vec<Value>),
+    /// Pairs in the order written. Keys are values too.
+    Mapping(Vec<(Value, Value)>),
+}
+
+impl Value {
+    /// The text when this is a string value; `None` for every other kind.
+    #[must_use]
+    pub fn as_str(&self) -> Option<&str> {
+        match self {
+            Value::String(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    /// The items when this is a list.
+    #[must_use]
+    pub fn as_sequence(&self) -> Option<&[Value]> {
+        match self {
+            Value::Sequence(v) => Some(v),
+            _ => None,
+        }
+    }
+
+    /// Copy one parsed node. `None` when it nests deeper than [`MAX_DEPTH`].
+    fn from_yaml(y: &Yaml, depth: usize) -> Option<Value> {
+        if depth > MAX_DEPTH {
+            return None;
+        }
+        Some(match y {
+            Yaml::Real(s) => Value::Float(s.clone()),
+            Yaml::Integer(i) => Value::Integer(*i),
+            Yaml::String(s) => Value::String(s.clone()),
+            Yaml::Boolean(b) => Value::Bool(*b),
+            Yaml::Array(items) => Value::Sequence(
+                items
+                    .iter()
+                    .map(|i| Value::from_yaml(i, depth + 1))
+                    .collect::<Option<Vec<_>>>()?,
+            ),
+            Yaml::Hash(map) => Value::Mapping(
+                map.iter()
+                    .map(|(k, v)| {
+                        Some((
+                            Value::from_yaml(k, depth + 1)?,
+                            Value::from_yaml(v, depth + 1)?,
+                        ))
+                    })
+                    .collect::<Option<Vec<_>>>()?,
+            ),
+            Yaml::Alias(_) | Yaml::Null | Yaml::BadValue => Value::Null,
+        })
+    }
+}
 
 /// A parsed `---`-delimited YAML frontmatter block.
 #[derive(Debug, Clone, Default)]
@@ -22,6 +91,47 @@ pub enum FrontmatterState {
     Missing,
     /// A block exists but is not valid YAML; the message is the parser's.
     Invalid(String),
+}
+
+/// Split what follows the opening `---` line into (the YAML, the body after the closing line). The
+/// closing line is `---` with optional trailing spaces or tabs; it may be the very first line (an
+/// empty block) or the last line of the file with no newline after it. `None` when there is none.
+fn split_block(rest: &str) -> Option<(&str, &str)> {
+    let mut offset = 0usize;
+    for line in rest.split_inclusive('\n') {
+        let bare = line.trim_end_matches(['\n', '\r']);
+        if bare
+            .strip_prefix("---")
+            .is_some_and(|t| t.trim_matches([' ', '\t']).is_empty())
+        {
+            let yaml = rest[..offset].trim_end_matches(['\n', '\r']);
+            return Some((yaml, &rest[offset + line.len()..]));
+        }
+        offset += line.len();
+    }
+    None
+}
+
+/// Read the YAML text of one block into its string-keyed fields. Zero documents (empty or only
+/// comments) is no fields; more than one document is an error; a block that is not a map has no
+/// fields; a key that is not a string is left out.
+fn read_yaml(text: &str) -> Result<BTreeMap<String, Value>, String> {
+    let docs = YamlLoader::load_from_str(text).map_err(|e| e.to_string())?;
+    let mut docs = docs.iter();
+    let first = docs.next();
+    if docs.next().is_some() {
+        return Err("more than one YAML document in the block".to_string());
+    }
+    let mut fields = BTreeMap::new();
+    if let Some(Yaml::Hash(map)) = first {
+        for (k, v) in map {
+            let Yaml::String(key) = k else { continue };
+            let value = Value::from_yaml(v, 1)
+                .ok_or_else(|| format!("nested deeper than {MAX_DEPTH} levels"))?;
+            fields.insert(key.clone(), value);
+        }
+    }
+    Ok(fields)
 }
 
 impl FrontmatterState {
@@ -41,29 +151,12 @@ impl Frontmatter {
         let Some(rest) = rest else {
             return (FrontmatterState::Missing, content);
         };
-        let Some(end) = rest.find("\n---\n").or_else(|| rest.find("\n---\r\n")) else {
+        let Some((yaml_str, body)) = split_block(rest) else {
             return (FrontmatterState::Missing, content);
         };
-        let yaml_str = &rest[..end];
-        let after_marker = &rest[end + 1..];
-        let body_start = after_marker
-            .find('\n')
-            .map(|i| i + 1)
-            .unwrap_or(after_marker.len());
-        let body = &after_marker[body_start..];
-        match serde_yaml::from_str::<Value>(yaml_str) {
-            Err(e) => (FrontmatterState::Invalid(e.to_string()), body),
-            Ok(value) => {
-                let mut fields = BTreeMap::new();
-                if let Value::Mapping(map) = value {
-                    for (k, v) in map {
-                        if let Value::String(key) = k {
-                            fields.insert(key, v);
-                        }
-                    }
-                }
-                (FrontmatterState::Ok(Frontmatter { fields }), body)
-            }
+        match read_yaml(yaml_str) {
+            Err(message) => (FrontmatterState::Invalid(message), body),
+            Ok(fields) => (FrontmatterState::Ok(Frontmatter { fields }), body),
         }
     }
 
@@ -110,6 +203,32 @@ mod tests {
     }
 
     #[test]
+    fn a_closing_line_at_the_end_of_the_file_with_no_newline_counts() {
+        let (st, body) = Frontmatter::parse("---\ntitle: x\n---");
+        assert!(matches!(st, FrontmatterState::Ok(_)));
+        assert_eq!(body, "");
+    }
+
+    #[test]
+    fn an_empty_block_and_a_closing_line_with_trailing_spaces_count() {
+        let (st, body) = Frontmatter::parse("---\n---\nBody\n");
+        assert!(matches!(st, FrontmatterState::Ok(_)));
+        assert_eq!(body, "Body\n");
+        let (st, body) = Frontmatter::parse("---\ntitle: x\n---  \nBody\n");
+        assert!(matches!(st, FrontmatterState::Ok(_)));
+        assert_eq!(body, "Body\n");
+        let (st, _) = Frontmatter::parse("---\ntitle: x\n---more\nBody\n");
+        assert!(matches!(st, FrontmatterState::Missing));
+    }
+
+    #[test]
+    fn a_whole_page_with_crlf_lines_reads_and_keeps_its_body() {
+        let (st, body) = Frontmatter::parse("---\r\ntitle: x\r\n---\r\nBody\r\n");
+        assert!(matches!(st, FrontmatterState::Ok(_)));
+        assert_eq!(body, "Body\r\n");
+    }
+
+    #[test]
     fn an_unclosed_block_is_missing() {
         let (st, _) = Frontmatter::parse("---\ntitle: x\nno closing line\n");
         assert!(matches!(st, FrontmatterState::Missing));
@@ -137,5 +256,101 @@ mod tests {
         };
         assert!(fm.get("cites").is_some());
         assert!(fm.get_str("note").unwrap().contains("line two"));
+    }
+
+    fn fields(text: &str) -> Frontmatter {
+        match Frontmatter::parse(text).0 {
+            FrontmatterState::Ok(fm) => fm,
+            other => panic!("expected Ok, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn values_keep_their_kind() {
+        let fm =
+            fields("---\ns: text\nn: 12\nf: 1.5\nb: true\nz: null\nl: [a, 2]\nm: {k: v}\n---\n");
+        assert_eq!(fm.get("s"), Some(&Value::String("text".into())));
+        assert_eq!(fm.get("n"), Some(&Value::Integer(12)));
+        assert_eq!(fm.get("f"), Some(&Value::Float("1.5".into())));
+        assert_eq!(fm.get("b"), Some(&Value::Bool(true)));
+        assert_eq!(fm.get("z"), Some(&Value::Null));
+        assert_eq!(
+            fm.get("l").and_then(Value::as_sequence),
+            Some(&[Value::String("a".into()), Value::Integer(2)][..])
+        );
+        assert_eq!(
+            fm.get("m"),
+            Some(&Value::Mapping(vec![(
+                Value::String("k".into()),
+                Value::String("v".into())
+            )]))
+        );
+        assert_eq!(fm.get_str("n"), None);
+        assert_eq!(fm.get_str("missing"), None);
+        assert_eq!(fm.get("l").and_then(Value::as_str), None);
+        assert_eq!(fm.get("s").and_then(Value::as_sequence), None);
+    }
+
+    #[test]
+    fn a_block_that_is_not_a_map_has_no_fields_and_is_still_ok() {
+        assert_eq!(fields("---\n- a\n- b\n---\n").field_names().count(), 0);
+        assert_eq!(fields("---\njust text\n---\n").field_names().count(), 0);
+        assert_eq!(
+            fields("---\n# only a comment\n---\n").field_names().count(),
+            0
+        );
+    }
+
+    #[test]
+    fn a_key_that_is_not_a_string_is_left_out() {
+        let fm = fields("---\n1: one\ntrue: yes\ntitle: kept\n---\n");
+        assert_eq!(fm.field_names().collect::<Vec<_>>(), ["title"]);
+    }
+
+    #[test]
+    fn more_than_one_document_in_a_block_is_invalid() {
+        let (st, _) = Frontmatter::parse("---\na: 1\n...\nb: 2\n---\nBody\n");
+        assert!(matches!(st, FrontmatterState::Invalid(_)));
+    }
+
+    #[test]
+    fn an_alias_reads_as_the_value_it_names() {
+        let fm = fields("---\nbase: &x text\ncopy: *x\n---\n");
+        assert_eq!(fm.get_str("copy"), Some("text"));
+    }
+
+    #[test]
+    fn a_duplicate_key_is_invalid() {
+        let (st, _) = Frontmatter::parse("---\ntitle: first\ntitle: second\n---\n");
+        assert!(matches!(st, FrontmatterState::Invalid(_)));
+    }
+
+    #[test]
+    fn nesting_past_the_limit_is_invalid_and_does_not_overflow_the_stack() {
+        let deep = format!("---\nk: {}{}\n---\n", "[".repeat(200), "]".repeat(200));
+        assert!(matches!(
+            Frontmatter::parse(&deep).0,
+            FrontmatterState::Invalid(_)
+        ));
+        let ok = format!("---\nk: {}{}\n---\n", "[".repeat(20), "]".repeat(20));
+        assert!(Frontmatter::parse(&ok).0.is_ok());
+        let huge = format!("---\nk: {}\n---\n", "[".repeat(200_000));
+        assert!(!Frontmatter::parse(&huge).0.is_ok());
+        let huge_map = format!("---\n{}\n---\n", "a: {".repeat(100_000));
+        assert!(!Frontmatter::parse(&huge_map).0.is_ok());
+    }
+
+    #[test]
+    fn quoted_escapes_are_decoded() {
+        let fm = fields("---\nk: \"a\\tb \\u00e9 \\\"q\\\"\"\nj: 'it''s'\n---\n");
+        assert_eq!(fm.get_str("k"), Some("a\tb \u{e9} \"q\""));
+        assert_eq!(fm.get_str("j"), Some("it's"));
+    }
+
+    #[test]
+    fn block_scalars_fold_and_keep_lines() {
+        let fm = fields("---\nl: |\n  one\n  two\nf: >\n  one\n  two\n---\n");
+        assert_eq!(fm.get_str("l"), Some("one\ntwo\n"));
+        assert_eq!(fm.get_str("f"), Some("one two\n"));
     }
 }

@@ -23,6 +23,8 @@
 //! shard-history layer (`tool-documents-core`'s `precedent/versions.csv`
 //! equivalent) -- carried forward, not silently assumed done.
 
+#![forbid(unsafe_code)]
+
 pub mod catalog;
 pub mod guard;
 pub mod ifc;

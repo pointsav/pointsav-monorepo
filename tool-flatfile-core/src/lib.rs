@@ -11,3 +11,6 @@ pub mod sha256;
 pub mod span;
 pub mod tree;
 pub mod walk;
+
+#[cfg(kani)]
+mod kani_proofs;

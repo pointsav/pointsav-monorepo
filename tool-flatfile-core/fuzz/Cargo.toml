@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
+
+[package]
+name = "tool-flatfile-core-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+tool-flatfile-core = { path = ".." }
+
+# Standalone: never a member of the root workspace.
+[workspace]
+
+[[bin]]
+name = "csv_reader"
+path = "fuzz_targets/csv_reader.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "text_cap"
+path = "fuzz_targets/text_cap.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sha256"
+path = "fuzz_targets/sha256.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "span_edit"
+path = "fuzz_targets/span_edit.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tree_resolve"
+path = "fuzz_targets/tree_resolve.rs"
+test = false
+doc = false
+bench = false

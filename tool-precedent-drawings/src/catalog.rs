@@ -13,6 +13,7 @@
 //! compiled-in constant pointing into `business-admin/`.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::path::Path;
 use tool_precedent_core::csv;
 
@@ -40,11 +41,15 @@ pub struct DrawingRow {
     /// `.ifc` file -- empty for `.fcstd`-only groups (native FreeCAD files
     /// are not parsed by this crate; see `src/ifc.rs`'s header comment).
     pub entity_counts: BTreeMap<String, usize>,
+    /// Why the counts are empty for an `.ifc` sample (it could not be opened, read or parsed);
+    /// empty when the counts are real or the sample is not an `.ifc` file.
+    pub entity_note: String,
 }
 
 /// Scans `outputs/` and `inputs/` under `data_root` and groups files by
 /// their version-stripped stem, same two-subdirectory shape
 /// `tool-documents-core::catalog::scan` uses.
+#[must_use]
 pub fn scan(data_root: &Path) -> Vec<DrawingRow> {
     let mut groups: BTreeMap<String, (String, usize, String)> = BTreeMap::new();
 
@@ -70,33 +75,48 @@ pub fn scan(data_root: &Path) -> Vec<DrawingRow> {
             }
             let stripped = strip_version_suffix(stem);
             let category = guess_category(stripped);
+            let here = path.to_string_lossy().into_owned();
             let entry = groups
                 .entry(stripped.to_string())
-                .or_insert_with(|| (category.clone(), 0, path.to_string_lossy().into_owned()));
+                .or_insert_with(|| (category.clone(), 0, here.clone()));
             entry.1 += 1;
+            // The sample is the first path in byte order, not the first one the folder listed,
+            // so the same files give the same catalog on every run.
+            if here < entry.2 {
+                entry.2 = here;
+            }
         }
     }
 
     groups
         .into_iter()
         .map(|(drawing, (category, sample_count, sample_file))| {
-            let entity_counts = if sample_file.to_ascii_lowercase().ends_with(".ifc") {
-                std::fs::read_to_string(&sample_file)
-                    .ok()
-                    .and_then(|src| crate::ifc::parse_entity_counts(&src).ok())
-                    .unwrap_or_default()
-            } else {
-                BTreeMap::new()
-            };
+            let (entity_counts, entity_note) = entity_counts_of(&sample_file);
             DrawingRow {
                 drawing,
                 category,
                 sample_count,
                 sample_file,
                 entity_counts,
+                entity_note,
             }
         })
         .collect()
+}
+
+/// The entity counts of an `.ifc` sample and, when there are none, why. Never silent: a file
+/// that cannot be opened, read or parsed says so in the note.
+fn entity_counts_of(sample_file: &str) -> (BTreeMap<String, usize>, String) {
+    if !sample_file.to_ascii_lowercase().ends_with(".ifc") {
+        return (BTreeMap::new(), String::new());
+    }
+    match std::fs::File::open(sample_file) {
+        Err(e) => (BTreeMap::new(), format!("cannot open the sample: {e}")),
+        Ok(f) => match crate::ifc::parse_entity_counts_reader(f) {
+            Ok(counts) => (counts, String::new()),
+            Err(e) => (BTreeMap::new(), e.message),
+        },
+    }
 }
 
 fn strip_version_suffix(stem: &str) -> &str {
@@ -128,8 +148,13 @@ fn guess_category(stem: &str) -> String {
     "Uncategorized".to_string()
 }
 
+/// Write the catalog as CSV, atomically.
+///
+/// # Errors
+/// The file cannot be written or renamed into place.
 pub fn write_csv(rows: &[DrawingRow], out_path: &Path) -> std::io::Result<()> {
-    let mut out = String::from("drawing,category,sample_count,sample_file,entity_counts\n");
+    let mut out =
+        String::from("drawing,category,sample_count,sample_file,entity_counts,entity_note\n");
     for row in rows {
         let entity_summary = row
             .entity_counts
@@ -137,16 +162,18 @@ pub fn write_csv(rows: &[DrawingRow], out_path: &Path) -> std::io::Result<()> {
             .map(|(k, v)| format!("{k}={v}"))
             .collect::<Vec<_>>()
             .join("|");
-        out.push_str(&format!(
-            "{},{},{},{},{}\n",
+        let _ = writeln!(
+            out,
+            "{},{},{},{},{},{}",
             csv::field(&row.drawing),
             csv::field(&row.category),
             row.sample_count,
             csv::field(&row.sample_file),
             csv::field(&entity_summary),
-        ));
+            csv::field(&row.entity_note),
+        );
     }
-    std::fs::write(out_path, out)
+    csv::write_file_atomic(out_path, &out)
 }
 
 #[cfg(test)]
@@ -238,6 +265,7 @@ mod tests {
             sample_count: 1,
             sample_file: "has, a comma.ifc".to_string(),
             entity_counts: BTreeMap::new(),
+            entity_note: String::new(),
         };
         let out_path = dir.join("catalog.csv");
         write_csv(&[row], &out_path).unwrap();
@@ -255,6 +283,7 @@ mod tests {
             sample_count: 1,
             sample_file: "a\nb.ifc".into(),
             entity_counts: BTreeMap::new(),
+            entity_note: String::new(),
         };
         let out_path = dir.join("catalog.csv");
         write_csv(&[row], &out_path).unwrap();
@@ -266,6 +295,82 @@ mod tests {
             "header plus one row, not split by the newline"
         );
         assert_eq!(rows[1][3], "a\nb.ifc");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_sample_is_the_first_path_in_byte_order_whatever_the_folder_lists_first() {
+        let dir = temp_dir("sample-order");
+        let ifc = "DATA;\n#1=IFCWALL('g',$,$);\nENDSEC;";
+        for p in [
+            "outputs/Plan_V1.ifc",
+            "inputs/Plan_V9.ifc",
+            "inputs/Plan_V3.ifc",
+        ] {
+            fs::write(dir.join(p), ifc).unwrap();
+        }
+        let rows = scan(&dir);
+        assert_eq!(rows.len(), 1);
+        assert!(
+            rows[0].sample_file.ends_with("inputs/Plan_V3.ifc"),
+            "{}",
+            rows[0].sample_file
+        );
+        assert_eq!(rows[0].sample_count, 3);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_ifc_that_cannot_be_read_says_why_instead_of_looking_empty() {
+        let dir = temp_dir("note");
+        fs::write(dir.join("inputs/Bad-Plan.ifc"), "garbage, no data section").unwrap();
+        let mut bytes = b"DATA;\n#1=IFCWALL('".to_vec();
+        bytes.extend_from_slice(&[0xff, 0xfe]);
+        bytes.extend_from_slice(b"',$,$);\nENDSEC;");
+        fs::write(dir.join("inputs/Latin-Plan.ifc"), bytes).unwrap();
+        fs::write(
+            dir.join("inputs/Good-Plan.ifc"),
+            "DATA;\n#1=IFCDOOR('g',$,$);\nENDSEC;",
+        )
+        .unwrap();
+        let rows = scan(&dir);
+        let get = |n: &str| rows.iter().find(|r| r.drawing == n).unwrap();
+        assert!(get("Bad-Plan").entity_counts.is_empty());
+        assert!(
+            get("Bad-Plan").entity_note.contains("no DATA;"),
+            "{}",
+            get("Bad-Plan").entity_note
+        );
+        assert_eq!(get("Latin-Plan").entity_counts.get("IFCWALL"), Some(&1));
+        assert!(get("Latin-Plan").entity_note.is_empty());
+        assert!(get("Good-Plan").entity_note.is_empty());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_csv_carries_the_note_and_the_write_leaves_no_temporary_file() {
+        let dir = temp_dir("csv-note");
+        let row = DrawingRow {
+            drawing: "p".into(),
+            category: "Detail".into(),
+            sample_count: 1,
+            sample_file: "p.ifc".into(),
+            entity_counts: BTreeMap::new(),
+            entity_note: "no DATA; section found".into(),
+        };
+        let out = dir.join("catalog.csv");
+        write_csv(&[row], &out).unwrap();
+        let text = fs::read_to_string(&out).unwrap();
+        assert!(text
+            .starts_with("drawing,category,sample_count,sample_file,entity_counts,entity_note\n"));
+        assert!(text.contains("no DATA; section found"));
+        let names: Vec<String> = fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| !["inputs", "outputs", "catalog.csv"].contains(&n.as_str()))
+            .collect();
+        assert!(names.is_empty(), "{names:?}");
         let _ = fs::remove_dir_all(&dir);
     }
 }
