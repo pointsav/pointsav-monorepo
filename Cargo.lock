@@ -8418,6 +8418,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "tool-precedent-code"
+version = "0.1.0"
+dependencies = [
+ "tool-flatfile-core",
+ "tool-precedent-core",
+]
+
+[[package]]
 name = "tool-precedent-core"
 version = "0.1.0"
 dependencies = [
@@ -8465,6 +8473,14 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "tool-website-core"
+version = "0.1.0"
+dependencies = [
+ "tool-flatfile-core",
+ "tool-precedent-core",
 ]
 
 [[package]]

@@ -40,6 +40,8 @@ members = [
     "tool-keyplan",
     "tool-flatfile-core",
     "tool-precedent-core",
+    "tool-precedent-code",
+    "tool-website-core",
     "tool-precedent-drawings",
     "tool-precedent-schedule",
     # PPN focus crates

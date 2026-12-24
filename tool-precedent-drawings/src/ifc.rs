@@ -106,21 +106,27 @@ impl Reader {
         self.prefix.clear();
     }
 
+    /// One byte of plain code (outside a string or a comment).
+    fn code(&mut self, b: u8) {
+        match b {
+            b'\'' => self.mode = Mode::Str,
+            b'/' => self.mode = Mode::Slash,
+            b';' => self.end_statement(),
+            _ => self.keep(b),
+        }
+    }
+
     fn step(&mut self, b: u8) {
         match self.mode {
-            Mode::Code => match b {
-                b'\'' => self.mode = Mode::Str,
-                b'/' => self.mode = Mode::Slash,
-                b';' => self.end_statement(),
-                _ => self.keep(b),
-            },
+            Mode::Code => self.code(b),
             Mode::Slash => {
                 if b == b'*' {
                     self.mode = Mode::Comment;
                 } else {
+                    // A lone `/` was code after all: keep it, then read `b` as code.
                     self.keep(b'/');
                     self.mode = Mode::Code;
-                    self.step(b);
+                    self.code(b);
                 }
             }
             Mode::Comment => {
@@ -144,8 +150,9 @@ impl Reader {
                 if b == b'\'' {
                     self.mode = Mode::Str;
                 } else {
+                    // The string ended with the quote before `b`: read `b` as code.
                     self.mode = Mode::Code;
-                    self.step(b);
+                    self.code(b);
                 }
             }
         }

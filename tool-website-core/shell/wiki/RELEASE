@@ -1,0 +1,8 @@
+pack: wiki
+release: r1
+source: app-mediakit-knowledge/static at canonical c14beaa9ee
+sha256: 4515d203bddbb077bbb9689ab84b583b036c28c356e0cb56e0e2bb308ab03064
+6a401a358273b37f  app.css
+128a945e2cae663a  content.css
+3e26386707ce1c7c  fonts.css
+8f8949f4c266d978  tokens.css

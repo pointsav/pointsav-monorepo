@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
+
+[package]
+name = "tool-precedent-code"
+version = "0.1.0"
+edition = "2021"
+description = "Code reader for the precedent line: finds the functions and unsafe items in a Rust tree, reports copies between units and what a person must decide in a change, and (when a person runs them) writes approved row files and cargo run records. Counts only by default. Dependencies: tool-precedent-core and tool-flatfile-core only."
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+tool-flatfile-core = { path = "../tool-flatfile-core" }
+tool-precedent-core = { path = "../tool-precedent-core" }
+
+[lib]
+name = "tool_precedent_code"
+path = "src/lib.rs"
+
+[[bin]]
+name = "tool-precedent-code"
+path = "src/main.rs"

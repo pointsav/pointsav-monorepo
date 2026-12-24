@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
+
+[package]
+name = "tool-website-core"
+version = "0.1.0"
+edition = "2021"
+description = "The shell of a website kept as a versioned pack of files. A site tool pins one pack into its own folder with a provenance note; a later pin shows what changed and never overwrites a file the site has edited. Counts only by default. Zero dependencies beyond tool-precedent-core and tool-flatfile-core."
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+tool-flatfile-core = { path = "../tool-flatfile-core" }
+tool-precedent-core = { path = "../tool-precedent-core" }
+
+[lib]
+name = "tool_website_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "tool-website-core"
+path = "src/main.rs"
