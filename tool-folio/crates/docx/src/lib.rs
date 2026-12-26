@@ -9,13 +9,19 @@
 
 mod body;
 mod ctx;
+mod direct;
 mod document;
 mod format;
 mod image;
 mod list;
+mod options;
 mod package;
 mod table;
 mod xml;
+
+pub use options::{
+    CompatMode, DocxOptions, MAX_LANG_TAG_BYTES, MAX_STYLE_NAME_CHARS, MAX_STYLE_PREFIX_CHARS,
+};
 
 use tool_folio_codec::{Level, ZipWriter};
 use tool_folio_core::{Limits, Result};
@@ -38,7 +44,7 @@ pub fn render_docx(doc: &Document, limits: &Limits) -> Result<Vec<u8>> {
 /// # Errors
 /// As [`render_docx`].
 pub fn render_docx_with(doc: &Document, limits: &Limits, level: Level) -> Result<Vec<u8>> {
-    write_docx(doc, None, limits, level)
+    write_docx(doc, None, limits, (level, options::Resolved::default()))
 }
 
 /// Render a flow document with the formatting of `theme` in `styles.xml`: role styles carry the
@@ -58,25 +64,55 @@ pub fn render_docx_themed(
     level: Level,
 ) -> Result<Vec<u8>> {
     theme.check()?;
-    write_docx(doc, Some(theme), limits, level)
+    write_docx(
+        doc,
+        Some(theme),
+        limits,
+        (level, options::Resolved::default()),
+    )
+}
+
+/// As [`render_docx_themed`], with the document-level switches of `opts`: the document language
+/// as `w:lang`, a compatibility mode, only the document's own prefixed styles, a style-name
+/// prefix, and direct paragraph and run formatting. [`DocxOptions::default`] gives exactly the
+/// bytes of [`render_docx_themed`].
+///
+/// # Errors
+/// As [`render_docx_themed`]; `Invalid` when `opts.lang` is set and `Meta::lang` is not a
+/// language tag of the accepted shape, or a style prefix or (with a prefix or `ts_only_styles`)
+/// a role used as a style name has a control, bidirectional or invisible character; `Limit` for
+/// a prefix over [`MAX_STYLE_PREFIX_CHARS`] characters or a style name over
+/// [`MAX_STYLE_NAME_CHARS`].
+pub fn render_docx_opts(
+    doc: &Document,
+    theme: &Theme,
+    limits: &Limits,
+    level: Level,
+    opts: &DocxOptions,
+) -> Result<Vec<u8>> {
+    theme.check()?;
+    let resolved = options::resolve(opts, &doc.meta.lang)?;
+    write_docx(doc, Some(theme), limits, (level, resolved))
 }
 
 fn write_docx(
     doc: &Document,
     theme: Option<&Theme>,
     limits: &Limits,
-    level: Level,
+    (level, opts): (Level, options::Resolved),
 ) -> Result<Vec<u8>> {
     validate(doc, limits)?;
     match theme {
         Some(t) => check_target_themed(doc, t, Target::Docx)?,
         None => check_target(doc, Target::Docx)?,
     };
-    let (document_xml, cx) = document::document_xml(doc, theme, limits)?;
+    let compat = opts.compat;
+    let (document_xml, cx) = document::document_xml(doc, theme, limits, opts)?;
     // `updateFields` makes Word ask "update the fields in this document?" on every open, so it is written only for
     // what a cached result cannot know: a table of contents or a total-page count. A PAGE field in a header or footer
     // is filled by Word as it lays the page out and needs no refresh.
-    let settings = features(doc).contains(&Feature::Toc) || uses_page_count(doc);
+    let update = features(doc).contains(&Feature::Toc) || uses_page_count(doc);
+    let settings = update || compat.is_some();
     let mut zip = ZipWriter::with_compression(*limits, level);
     zip.add(
         "[Content_Types].xml",
@@ -90,7 +126,10 @@ fn write_docx(
     )?;
     zip.add("word/styles.xml", package::styles(&cx)?.as_bytes())?;
     if settings {
-        zip.add("word/settings.xml", package::settings().as_bytes())?;
+        zip.add(
+            "word/settings.xml",
+            package::settings(update, compat).as_bytes(),
+        )?;
     }
     if !cx.nums.is_empty() {
         zip.add(

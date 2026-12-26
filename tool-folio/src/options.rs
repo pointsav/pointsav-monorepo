@@ -6,6 +6,7 @@
 use tool_folio_codec::Level;
 use tool_folio_core::Limits;
 use tool_folio_csv::CsvOptions;
+use tool_folio_docx::DocxOptions;
 use tool_folio_ir::Target;
 use tool_folio_layout::Theme;
 use tool_folio_pdf::RenderOptions as PdfOptions;
@@ -38,6 +39,9 @@ pub struct Options {
     pub limits: Limits,
     /// Compression of the DOCX and XLSX ZIP parts. Output is deterministic at every level.
     pub level: Level,
+    /// Document-level DOCX switches (language, compatibility mode, prefixed styles only, style
+    /// prefix, direct formatting). The default writes none of them.
+    pub docx: DocxOptions,
     /// PDF writer switches (tagging, creator, subject, glyph policy). Its `limits` field is
     /// ignored: [`Options::limits`] applies.
     pub pdf: PdfOptions,
@@ -58,6 +62,7 @@ impl Default for Options {
             fonts: FontChoice::default(),
             limits: Limits::default(),
             level: Level::Default,
+            docx: DocxOptions::default(),
             pdf: PdfOptions::default(),
             styles: StyleMap::default(),
             xlsx: XlsxOptions::default(),

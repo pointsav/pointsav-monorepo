@@ -5,6 +5,7 @@
 
 use crate::body::block;
 use crate::ctx::{Ctx, Part};
+use crate::options::Resolved;
 use crate::package::{DECL, NS_R, NS_W};
 use core::fmt::Write;
 use tool_folio_core::{Emu, FolioError, Limits, Result};
@@ -135,6 +136,7 @@ pub(crate) fn document_xml(
     doc: &Document,
     theme: Option<&Theme>,
     limits: &Limits,
+    opts: Resolved,
 ) -> Result<(String, Ctx)> {
     let Body::Flow(sections) = &doc.body else {
         return Err(FolioError::Unsupported("DOCX needs a flow body"));
@@ -142,6 +144,7 @@ pub(crate) fn document_xml(
     let mut cx = Ctx {
         theme: theme.cloned(),
         limits: *limits,
+        opts,
         ..Ctx::default()
     };
     let mut s = format!("{DECL}<w:document xmlns:w=\"{NS_W}\" xmlns:r=\"{NS_R}\"><w:body>");

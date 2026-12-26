@@ -14,7 +14,8 @@
     clippy::cast_possible_wrap,
     clippy::panic,
     clippy::trivially_copy_pass_by_ref,
-    clippy::many_single_char_names
+    clippy::many_single_char_names,
+    clippy::format_collect
 )]
 
 use std::collections::BTreeMap;
@@ -280,6 +281,62 @@ impl Pdf {
             .map(|l| String::from_utf8_lossy(l).to_string())
             .collect()
     }
+}
+
+/// `bytes` rebuilt with every object body passed through `edit(id, body)` and the bodies in `extra`
+/// added as new objects after the last one, with the offsets, the cross-reference table and the
+/// trailer `/ID` recomputed, so the result passes the strict reader's checksum and layout checks
+/// and reaches its structure checks (a forged file). `/Root` and `/Info` stay as they were.
+pub(crate) fn forge_objects(
+    bytes: &[u8],
+    edit: &dyn Fn(usize, &[u8]) -> Vec<u8>,
+    extra: &[&[u8]],
+) -> Vec<u8> {
+    let pdf = Pdf::parse(bytes.to_vec());
+    let trailer = String::from_utf8_lossy(&bytes[rfind(bytes, b"trailer\n")..]).to_string();
+    let number = |key: &str| -> String {
+        let at = trailer.find(key).unwrap() + key.len();
+        trailer[at..].split_whitespace().next().unwrap().to_string()
+    };
+    let (root, info) = (number("/Root "), number("/Info "));
+    let mut out = bytes[..15].to_vec();
+    let mut offsets = Vec::new();
+    let bodies: Vec<Vec<u8>> = (1..pdf.count_objects())
+        .map(|id| edit(id, pdf.body(id)))
+        .chain(extra.iter().map(|b| b.to_vec()))
+        .collect();
+    for (i, body) in bodies.iter().enumerate() {
+        offsets.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj\n", i + 1).as_bytes());
+        out.extend_from_slice(body);
+        out.extend_from_slice(b"\nendobj\n");
+    }
+    let id: String = tool_folio_codec::sha256(&out)[..16]
+        .iter()
+        .map(|b| format!("{b:02X}"))
+        .collect();
+    let xref_at = out.len();
+    let n = offsets.len() + 1;
+    out.extend_from_slice(format!("xref\n0 {n}\n0000000000 65535 f \n").as_bytes());
+    for off in offsets {
+        out.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+    }
+    out.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {n} /Root {root} 0 R /Info {info} 0 R /ID [<{id}> <{id}>] >>\nstartxref\n{xref_at}\n%%EOF\n"
+        )
+        .as_bytes(),
+    );
+    out
+}
+
+/// `body` with the first `from` replaced by `to` (any length); panics if `from` is absent.
+pub(crate) fn swap(body: &[u8], from: &str, to: &str) -> Vec<u8> {
+    let at = body
+        .windows(from.len())
+        .position(|w| w == from.as_bytes())
+        .unwrap();
+    [&body[..at], to.as_bytes(), &body[at + from.len()..]].concat()
 }
 
 /// A PNG chunk: length, type, body, CRC.

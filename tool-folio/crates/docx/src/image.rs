@@ -87,9 +87,16 @@ pub(crate) fn image(out: &mut String, img: &Image, cx: &mut Ctx) -> Result<()> {
     } else {
         String::new()
     };
+    let (ppr, rpr) = match (crate::direct::base(cx), crate::direct::theme(cx)) {
+        (Some(l), Some(t)) => (
+            crate::direct::plain_ppr(cx, l, t.para_after)?,
+            crate::direct::rpr_el(cx, l)?,
+        ),
+        _ => (String::new(), String::new()),
+    };
     write!(
         out,
-        "<w:p><w:r><w:drawing><wp:inline xmlns:wp=\"{NS_WP}\" xmlns:a=\"{NS_A}\" distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">\
+        "<w:p>{ppr}<w:r>{rpr}<w:drawing><wp:inline xmlns:wp=\"{NS_WP}\" xmlns:a=\"{NS_A}\" distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">\
 <wp:extent cx=\"{across}\" cy=\"{down}\"/><wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>\
 <wp:docPr id=\"{id}\" name=\"Picture {id}\" descr=\"{descr}\">{deco}</wp:docPr>\
 <wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect=\"1\"/></wp:cNvGraphicFramePr>\

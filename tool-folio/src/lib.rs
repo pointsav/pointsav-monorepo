@@ -39,7 +39,7 @@
 //!
 //! [`render`] uses [`Options::default`]; [`render_with`] takes your own. The bytes are exactly
 //! what the backend crate's own entry point writes for the same inputs (`render_pdf`,
-//! `render_docx_themed`, `render_html_with_notes`, `render_xlsx_with`, `render_csv`): the facade
+//! `render_docx_opts`, `render_html_with_notes`, `render_xlsx_with`, `render_csv`): the facade
 //! adds no output byte. PDF, DOCX and HTML need a flow body; XLSX and CSV need a workbook body;
 //! a mismatch is [`Error::WrongBody`] before anything is rendered.
 //!
@@ -47,6 +47,13 @@
 //! [`MergePart`], [`MergeOptions`], [`PdfInfo`] and [`PdfA`]); it accepts only files that
 //! `tool-folio-pdf` wrote, which is what [`render`] returns for [`Target::Pdf`]. It is not part of
 //! [`render`]: a binder is rendered one part at a time and then merged.
+//!
+//! [`render_binder`] goes one step further: it joins sections that [`render`] wrote into a binder,
+//! with a slip sheet before each section, an INDEX button on every section page, a binder outline
+//! and viewer settings (see [`Binder`], [`BinderSection`] and [`BinderOptions`]; front matter
+//! without a slip sheet, the slip list rows, the button geometry and placement and the slip sheet
+//! style are [`SlipEntry`], [`SlipStyle`], [`IndexStyle`], [`IndexPlacement`], [`IndexTarget`] and
+//! [`OutlineTarget`]).
 //!
 //! The types a caller needs to build a document and choose a look are re-exported, so this one
 //! dependency is enough.
@@ -62,6 +69,7 @@ pub use options::{Artifact, FontChoice, Options};
 pub use tool_folio_codec::Level;
 pub use tool_folio_core::{Emu, FolioError, Ink, Limits};
 pub use tool_folio_csv::CsvOptions;
+pub use tool_folio_docx::{CompatMode, DocxOptions};
 /// The bundled Tinos faces: `bytes(face)` and the licence and substitute-name constants. A
 /// consumer needs this only to embed or attribute the font itself (to write a notice, or to name
 /// the family a DOCX reader substitutes); rendering needs [`Fonts`] or [`FontChoice`] alone.
@@ -74,7 +82,9 @@ pub use tool_folio_ir::{
 };
 pub use tool_folio_layout::{Fonts, ParaStyle, RoleStyle, TableRules, Theme};
 pub use tool_folio_pdf::{
-    merge_pdfs, Info as PdfInfo, MergeOptions, MergePart, PdfA, RenderOptions as PdfOptions,
+    merge_pdfs, ActiveRow, Binder, BinderOptions, BinderSection, IndexPlacement, IndexStyle,
+    IndexTarget, Info as PdfInfo, MergeOptions, MergePart, OutlineTarget, PdfA,
+    RenderOptions as PdfOptions, SlipEntry, SlipKind, SlipStyle, SlipTarget,
 };
 pub use tool_folio_xlsx::{CellStyle, StyleMap, XlsxOptions};
 
@@ -149,13 +159,45 @@ fn notes(doc: &Document, target: Target, opts: &Options) -> Result<Vec<&'static 
     .map_err(backend(target))
 }
 
-fn pdf(doc: &Document, opts: &Options) -> Result<Vec<u8>> {
-    let fonts = match opts.fonts {
+/// The faces [`Options::fonts`] names.
+fn faces(opts: &Options) -> Result<Fonts<'static>> {
+    match opts.fonts {
         FontChoice::Tinos => Fonts::tinos(&opts.limits),
         FontChoice::Std14 => Ok(Fonts::std14()),
         FontChoice::Std14WithTinos => Fonts::std14_with_tinos(&opts.limits),
     }
-    .map_err(Error::Fonts)?;
+    .map_err(Error::Fonts)
+}
+
+/// Join PDF sections that [`render`] wrote into one binder: a slip sheet before each section, an
+/// INDEX button on every section page, a binder outline and viewer settings. The slip sheets and
+/// the button label use [`Options::theme`] and [`Options::fonts`] (the button label is the bold
+/// sans face); [`Options::limits`] replace the limits in `binder.options`; the other PDF switches
+/// (PDF/A, PDF/UA, information dictionary) are those of [`Binder::options`], and the sections must
+/// have been rendered the same way. The bytes are exactly what
+/// `tool_folio_pdf::assemble_binder` writes for the same inputs.
+///
+/// # Errors
+/// [`Error::Fonts`] when the bundled faces cannot be loaded and [`Error::Backend`] carrying the
+/// writer's own [`FolioError`] for anything else (a section this crate did not write, an
+/// unsupported PDF/A or PDF/UA combination, a limit).
+pub fn render_binder(binder: &Binder<'_>, opts: &Options) -> Result<Artifact> {
+    let fonts = faces(opts)?;
+    let mut owned = binder.clone();
+    owned.options = owned.options.with_limits(opts.limits);
+    let bytes = tool_folio_pdf::assemble_binder(&owned, &fonts, &opts.theme)
+        .map_err(backend(Target::Pdf))?;
+    Ok(Artifact {
+        target: Target::Pdf,
+        bytes,
+        media_type: options::media_type(Target::Pdf),
+        extension: options::extension(Target::Pdf),
+        notes: Vec::new(),
+    })
+}
+
+fn pdf(doc: &Document, opts: &Options) -> Result<Vec<u8>> {
+    let fonts = faces(opts)?;
     let pdf_opts = PdfOptions {
         limits: opts.limits,
         ..opts.pdf.clone()
@@ -164,7 +206,7 @@ fn pdf(doc: &Document, opts: &Options) -> Result<Vec<u8>> {
 }
 
 fn docx(doc: &Document, opts: &Options) -> Result<Vec<u8>> {
-    tool_folio_docx::render_docx_themed(doc, &opts.theme, &opts.limits, opts.level)
+    tool_folio_docx::render_docx_opts(doc, &opts.theme, &opts.limits, opts.level, &opts.docx)
         .map_err(backend(Target::Docx))
 }
 

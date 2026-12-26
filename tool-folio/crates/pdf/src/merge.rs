@@ -10,6 +10,9 @@
 //! - Every object a part's pages need (content streams, fonts and their programs, images, link
 //!   annotations, structure elements) is copied unchanged apart from its object number; stream
 //!   data is copied byte for byte, so page content and embedded fonts are what the part had.
+//!   Only objects reachable from the part's pages, structure tree and destinations are copied (an
+//!   object nothing refers to is dropped), and a part holding an action other than a `GoTo` or a
+//!   `URI` in a plain link annotation is refused (see the `scan` module).
 //! - One page tree holds every page, in part order.
 //! - The outline has one entry per part (its title, leading to the part's first page) with the
 //!   part's own outline nested under it, in order.
@@ -28,6 +31,10 @@
 //!
 //! Output is a pure function of the parts and the options: the same input gives the same bytes.
 
+use crate::binder::{
+    binder_outline, binder_structure, binder_viewer, dest_bytes, prepare_binder, BinderPart,
+    BinderState, Plan,
+};
 use crate::doc::PdfDoc;
 use crate::nav::Info;
 use crate::objects::Objects;
@@ -35,6 +42,8 @@ use crate::pdfa::{pdfa_entries, PdfA};
 use crate::reader::{
     decode_literal, get, get_ref, is_type, read, write_dict, write_val, Dict, Obj, Parsed, Val,
 };
+use crate::scan::{actions, reachable, refs_in};
+use crate::stamp::stamp_page;
 use crate::syntax::{literal_string, text_string};
 use crate::trees::{write_tree, Entry, MAX_ARRAY};
 use core::fmt::Write;
@@ -67,13 +76,13 @@ pub struct MergeOptions {
     pub pdfua: bool,
 }
 
-const NOT_OURS: FolioError =
+pub(crate) const NOT_OURS: FolioError =
     FolioError::Unsupported("PDF has an entry tool-folio-pdf does not write");
-const FOREIGN_REF: FolioError =
+pub(crate) const FOREIGN_REF: FolioError =
     FolioError::Unsupported("a part refers to an object the merge does not carry");
 
 /// Catalog keys the writer emits.
-const CATALOG_KEYS: [&str; 12] = [
+const CATALOG_KEYS: [&str; 14] = [
     "Type",
     "Pages",
     "Names",
@@ -86,9 +95,13 @@ const CATALOG_KEYS: [&str; 12] = [
     "ViewerPreferences",
     "Metadata",
     "OutputIntents",
+    // Written by `assemble_binder` only; a merge reads them and writes neither.
+    "OpenAction",
+    "PageLayout",
 ];
-/// Page keys the writer emits (nothing is inherited from the page tree).
-const PAGE_KEYS: [&str; 8] = [
+/// Page keys the writer emits (nothing is inherited from the page tree), and `Rotate`, which only
+/// a file made outside the writer carries (a value other than 0, 90, 180 and 270 is refused).
+const PAGE_KEYS: [&str; 9] = [
     "Type",
     "Parent",
     "MediaBox",
@@ -97,6 +110,7 @@ const PAGE_KEYS: [&str; 8] = [
     "Annots",
     "StructParents",
     "Tabs",
+    "Rotate",
 ];
 const OUTLINE_KEYS: [&str; 8] = [
     "Title", "Parent", "Prev", "Next", "First", "Last", "Count", "Dest",
@@ -126,34 +140,37 @@ fn refs(v: Option<&Val>) -> Result<Vec<usize>> {
 }
 
 /// One bookmark read from a part (values as written).
-struct Item {
-    title: Val,
-    dest: Val,
-    kids: Vec<Item>,
+pub(crate) struct Item {
+    pub(crate) title: Val,
+    pub(crate) dest: Val,
+    pub(crate) kids: Vec<Item>,
 }
 
 /// A part's structure tree: its root, its `Document` element, the parent tree entries and the
 /// next free key.
-struct Tags {
+pub(crate) struct Tags {
     root: usize,
-    doc: usize,
+    pub(crate) doc: usize,
     nums: Vec<(i64, Val)>,
-    next: i64,
+    pub(crate) next: i64,
 }
 
 /// A part read back and taken apart.
-struct Part {
-    p: Parsed,
-    pages: Vec<usize>,
+pub(crate) struct Part {
+    pub(crate) p: Parsed,
+    pub(crate) pages: Vec<usize>,
     /// Objects the merge writes anew instead of copying.
-    skip: BTreeSet<usize>,
-    outline: Vec<Item>,
-    dests: Vec<(Vec<u8>, Val)>,
-    labels: Vec<(i64, Val)>,
-    tags: Option<Tags>,
+    pub(crate) skip: BTreeSet<usize>,
+    /// Objects reachable from the pages, the structure tree and the destinations; the others are
+    /// not copied.
+    keep: BTreeSet<usize>,
+    pub(crate) outline: Vec<Item>,
+    pub(crate) dests: Vec<(Vec<u8>, Val)>,
+    pub(crate) labels: Vec<(i64, Val)>,
+    pub(crate) tags: Option<Tags>,
     pdfa: bool,
     /// Top edge of the first page.
-    top: Val,
+    pub(crate) top: Val,
 }
 
 fn page_tree(
@@ -178,6 +195,9 @@ fn page_tree(
             page_tree(p, k, depth.saturating_add(1), skip, pages)?;
         } else if is_type(kd, "Page") && get_ref(kd, "Parent") == Some(node) {
             only(kd, &PAGE_KEYS)?;
+            if get(kd, "Rotate").is_some_and(|r| !matches!(r, Val::Int(0 | 90 | 180 | 270))) {
+                return Err(FolioError::Malformed("page rotation is not as written"));
+            }
             pages.push(k);
         } else {
             return Err(FolioError::Malformed("page tree is not as written"));
@@ -420,7 +440,34 @@ fn pdfa_objects(cat: &Dict, skip: &mut BTreeSet<usize>) -> Result<bool> {
     }
 }
 
-fn analyse(bytes: &[u8], limits: &Limits) -> Result<Part> {
+/// Where the walk for the objects to keep starts: the pages, the structure tree (its `Document`
+/// element and every value of the parent tree) and the targets of bookmarks and named destinations.
+fn roots(
+    pages: &[usize],
+    (outline, dests): (&[Item], &[(Vec<u8>, Val)]),
+    tags: Option<&Tags>,
+) -> Vec<usize> {
+    fn items(list: &[Item], out: &mut Vec<usize>) {
+        for i in list {
+            refs_in(&i.dest, out);
+            items(&i.kids, out);
+        }
+    }
+    let mut out = pages.to_vec();
+    items(outline, &mut out);
+    for (_, d) in dests {
+        refs_in(d, &mut out);
+    }
+    if let Some(t) = tags {
+        out.push(t.doc);
+        for (_, v) in &t.nums {
+            refs_in(v, &mut out);
+        }
+    }
+    out
+}
+
+pub(crate) fn analyse(bytes: &[u8], limits: &Limits) -> Result<Part> {
     let p = read(bytes, limits)?;
     let cat = p.dict(p.root)?.clone();
     only(&cat, &CATALOG_KEYS)?;
@@ -458,10 +505,13 @@ fn analyse(bytes: &[u8], limits: &Limits) -> Result<Part> {
     let labels = labels(&cat, pages.len())?;
     let tags = tags(&p, &cat, &mut skip)?;
     let pdfa = pdfa_objects(&cat, &mut skip)?;
+    actions(&p, &pages)?;
+    let keep = reachable(&p, roots(&pages, (&outline, &dests), tags.as_ref()), &skip)?;
     Ok(Part {
         p,
         pages,
         skip,
+        keep,
         outline,
         dests,
         labels,
@@ -471,7 +521,7 @@ fn analyse(bytes: &[u8], limits: &Limits) -> Result<Part> {
     })
 }
 
-fn remap(v: &Val, map: &BTreeMap<usize, usize>) -> Result<Val> {
+pub(crate) fn remap(v: &Val, map: &BTreeMap<usize, usize>) -> Result<Val> {
     Ok(match v {
         Val::Ref(id) => Val::Ref(*map.get(id).ok_or(FOREIGN_REF)?),
         Val::Arr(a) => Val::Arr(a.iter().map(|x| remap(x, map)).collect::<Result<_>>()?),
@@ -493,6 +543,8 @@ struct Cx<'a> {
     key_offset: i64,
     tags: Option<&'a Tags>,
     doc_elem: usize,
+    /// What a binder does to this part's objects (`None` for a plain merge).
+    binder: Option<BinderPart<'a>>,
 }
 
 impl Cx<'_> {
@@ -544,9 +596,29 @@ impl Cx<'_> {
             (b"StructElem", b"P") if root.is_some_and(|r| *v == Val::Ref(r)) => {
                 Ok(Val::Ref(self.doc_elem))
             }
+            (b"StructElem", b"P")
+                if self
+                    .binder
+                    .as_ref()
+                    .is_some_and(|b| b.dissolved.as_ref() == Some(v)) =>
+            {
+                Ok(Val::Ref(self.doc_elem))
+            }
             (b"StructElem", b"S") if doc == Some(old) => Ok(Val::Name(b"Part".to_vec())),
+            (b"StructElem", b"K") if doc == Some(old) => self.with_links(v),
             _ => remap(v, self.map),
         }
+    }
+
+    /// The kids of this part's `Document` element, then the binder's link elements.
+    fn with_links(&self, v: &Val) -> Result<Val> {
+        let Val::Arr(kids) = remap(v, self.map)? else {
+            return Err(NOT_OURS);
+        };
+        let extra = self.binder.as_ref().map_or(&[][..], |b| b.link_kids);
+        let mut all = kids;
+        all.extend(extra.iter().map(|id| Val::Ref(*id)));
+        Ok(Val::Arr(all))
     }
 
     /// The body of object `old`, renumbered.
@@ -558,10 +630,14 @@ impl Cx<'_> {
                     Some(Val::Name(n)) => n.as_slice(),
                     _ => b"",
                 };
-                let nd = d
+                let mut nd = d
                     .iter()
                     .map(|(k, v)| Ok((k.clone(), self.entry(old, ty, (k, v))?)))
                     .collect::<Result<Dict>>()?;
+                if let Some(stamp) = self.binder.as_ref().and_then(|b| b.stamps?.get(&old)) {
+                    let form = self.binder.as_ref().map_or(0, |b| b.form);
+                    stamp_page(&mut nd, stamp, form)?;
+                }
                 write_dict(&nd, obj.data.as_ref().map(Vec::len), &mut out);
             }
             v => write_val(&remap(v, self.map)?, &mut out),
@@ -576,7 +652,11 @@ impl Cx<'_> {
 }
 
 /// Write one outline level; returns `(first, last, descendants including siblings)`.
-fn write_outline(o: &mut Objects, items: &[Item], parent: usize) -> Result<(usize, usize, usize)> {
+pub(crate) fn write_outline(
+    o: &mut Objects,
+    items: &[Item],
+    parent: usize,
+) -> Result<(usize, usize, usize)> {
     let ids = items
         .iter()
         .map(|_| o.alloc())
@@ -608,7 +688,7 @@ fn write_outline(o: &mut Objects, items: &[Item], parent: usize) -> Result<(usiz
     Ok((*first, *last, total))
 }
 
-fn remap_items(items: &[Item], map: &BTreeMap<usize, usize>) -> Result<Vec<Item>> {
+pub(crate) fn remap_items(items: &[Item], map: &BTreeMap<usize, usize>) -> Result<Vec<Item>> {
     items
         .iter()
         .map(|b| {
@@ -621,7 +701,7 @@ fn remap_items(items: &[Item], map: &BTreeMap<usize, usize>) -> Result<Vec<Item>
         .collect()
 }
 
-fn count_items(items: &[Item]) -> usize {
+pub(crate) fn count_items(items: &[Item]) -> usize {
     items
         .iter()
         .map(|b| count_items(&b.kids).saturating_add(1))
@@ -629,23 +709,37 @@ fn count_items(items: &[Item]) -> usize {
 }
 
 /// The merged file under construction.
-struct Merger<'a> {
-    parts: &'a [Part],
-    titles: Vec<&'a str>,
-    opts: &'a MergeOptions,
-    o: Objects,
+pub(crate) struct Merger<'a> {
+    pub(crate) parts: &'a [Part],
+    pub(crate) titles: Vec<&'a str>,
+    pub(crate) opts: &'a MergeOptions,
+    pub(crate) o: Objects,
     tree: usize,
     /// `(structure tree root, Document element)` when the parts are tagged.
-    st: Option<(usize, usize)>,
-    maps: Vec<BTreeMap<usize, usize>>,
+    pub(crate) st: Option<(usize, usize)>,
+    pub(crate) maps: Vec<BTreeMap<usize, usize>>,
     parent_of: Vec<BTreeMap<usize, usize>>,
     /// Index of each part's first page in the merged file.
     page_offsets: Vec<usize>,
-    key_offsets: Vec<i64>,
+    pub(crate) key_offsets: Vec<i64>,
+    /// How a binder orders and adds to the parts; `None` for a plain merge.
+    pub(crate) plan: Option<Plan>,
+    /// What a binder made once the objects were numbered.
+    pub(crate) bstate: Option<BinderState>,
 }
 
 impl Merger<'_> {
-    fn new_pages(&self) -> Vec<usize> {
+    pub(crate) fn new_pages(&self) -> Vec<usize> {
+        if let Some(plan) = &self.plan {
+            return plan
+                .order
+                .iter()
+                .filter_map(|(p, i)| {
+                    let id = self.parts.get(*p)?.pages.get(*i)?;
+                    self.maps.get(*p)?.get(id).copied()
+                })
+                .collect();
+        }
         self.parts
             .iter()
             .zip(&self.maps)
@@ -654,7 +748,7 @@ impl Merger<'_> {
     }
 
     /// Number everything: page tree nodes, then each part's kept objects in their old order.
-    fn allocate(&mut self) -> Result<()> {
+    pub(crate) fn allocate(&mut self) -> Result<()> {
         let total: usize = self.parts.iter().map(|p| p.pages.len()).sum();
         if total >= self.opts.limits.max_zip_entries() {
             return Err(FolioError::Limit("page count"));
@@ -666,16 +760,21 @@ impl Merger<'_> {
             }
         }
         let (mut at, mut key) = (0_usize, 0_i64);
-        for part in self.parts {
+        for (pi, part) in self.parts.iter().enumerate() {
             let mut map = BTreeMap::new();
             for old in 1..=part.p.objs.len() {
-                if !part.skip.contains(&old) {
+                if part.keep.contains(&old) && !part.skip.contains(&old) {
                     map.insert(old, self.o.alloc()?);
                 }
             }
             let mut parents = BTreeMap::new();
             for (i, page) in part.pages.iter().enumerate() {
-                let g = at.saturating_add(i).checked_div(4096).unwrap_or(0);
+                let index = self
+                    .plan
+                    .as_ref()
+                    .and_then(|plan| plan.pos.get(&(pi, i)).copied())
+                    .unwrap_or_else(|| at.saturating_add(i));
+                let g = index.checked_div(4096).unwrap_or(0);
                 parents.insert(*page, groups.get(g).copied().unwrap_or(self.tree));
             }
             self.maps.push(map);
@@ -689,6 +788,19 @@ impl Merger<'_> {
                 .ok_or(FolioError::Limit("structure keys"))?;
         }
         self.write_page_tree(&groups)
+    }
+
+    /// A binder's extra objects (button, link elements), made once the objects are numbered.
+    fn prepare(&mut self) -> Result<()> {
+        if self.plan.is_some() {
+            self.bstate = Some(prepare_binder(self)?);
+        }
+        Ok(())
+    }
+
+    /// The catalog entries a binder sets for the viewer (none for a plain merge).
+    fn viewer(&self) -> String {
+        self.bstate.as_ref().map_or_else(String::new, binder_viewer)
     }
 
     fn write_page_tree(&mut self, groups: &[usize]) -> Result<()> {
@@ -717,7 +829,7 @@ impl Merger<'_> {
         self.o.set(self.tree, body.into_bytes())
     }
 
-    fn copy_objects(&mut self) -> Result<()> {
+    pub(crate) fn copy_objects(&mut self) -> Result<()> {
         for (i, part) in self.parts.iter().enumerate() {
             let (Some(map), Some(parent_of), Some(key_offset)) = (
                 self.maps.get(i),
@@ -733,6 +845,7 @@ impl Merger<'_> {
                 key_offset: *key_offset,
                 tags: part.tags.as_ref(),
                 doc_elem: self.st.map_or(0, |s| s.1),
+                binder: self.bstate.as_ref().map(|b| b.part(i)),
             };
             for (old, new) in map {
                 let body = cx.object(*old, part.p.obj(*old)?)?;
@@ -742,8 +855,17 @@ impl Merger<'_> {
         Ok(())
     }
 
-    /// The outline: one entry per part, its own outline under it.
-    fn outline(&mut self) -> Result<String> {
+    /// The outline: one entry per part, its own outline under it; a binder has its own shape.
+    pub(crate) fn outline(&mut self) -> Result<String> {
+        let top = if self.plan.is_some() {
+            binder_outline(self)?
+        } else {
+            self.part_items()?
+        };
+        self.write_top(&top)
+    }
+
+    fn part_items(&self) -> Result<Vec<Item>> {
         let mut top = Vec::new();
         for (i, part) in self.parts.iter().enumerate() {
             let map = self
@@ -768,11 +890,16 @@ impl Merger<'_> {
                 kids: remap_items(&part.outline, map)?,
             });
         }
-        if count_items(&top) >= self.opts.limits.max_cells() {
+        Ok(top)
+    }
+
+    /// Write the outline `top` and return the catalog entries that name it.
+    pub(crate) fn write_top(&mut self, top: &[Item]) -> Result<String> {
+        if count_items(top) >= self.opts.limits.max_cells() {
             return Err(FolioError::Limit("bookmark count"));
         }
         let root = self.o.alloc()?;
-        let (first, last, count) = write_outline(&mut self.o, &top, root)?;
+        let (first, last, count) = write_outline(&mut self.o, top, root)?;
         self.o.set(
             root,
             format!("<< /Type /Outlines /First {first} 0 R /Last {last} 0 R /Count {count} >>")
@@ -781,7 +908,8 @@ impl Merger<'_> {
         Ok(format!(" /Outlines {root} 0 R /PageMode /UseOutlines"))
     }
 
-    /// The name tree of every part's destinations under their merged names.
+    /// The name tree of every part's destinations under their merged names. A binder may point a
+    /// destination of its slip part at a page of another part (a slip-list row linked to a page).
     fn names(&mut self) -> Result<String> {
         let mut all: BTreeMap<Vec<u8>, Vec<u8>> = BTreeMap::new();
         for (i, part) in self.parts.iter().enumerate() {
@@ -792,8 +920,14 @@ impl Merger<'_> {
             for (name, dest) in &part.dests {
                 let mut key = format!("part{}:", i.saturating_add(1)).into_bytes();
                 key.extend_from_slice(name);
-                let mut v = Vec::new();
-                write_val(&remap(dest, map)?, &mut v);
+                let retarget = self.plan.as_ref().and_then(|p| p.retarget(i, name));
+                let v = if let Some(at) = retarget {
+                    dest_bytes(self, at)?
+                } else {
+                    let mut v = Vec::new();
+                    write_val(&remap(dest, map)?, &mut v);
+                    v
+                };
                 if all.insert(key, v).is_some() {
                     return Err(FolioError::Malformed("duplicate destination name"));
                 }
@@ -814,14 +948,34 @@ impl Merger<'_> {
         Ok(format!(" /Names << /Dests {id} 0 R >>"))
     }
 
-    fn labels(&self) -> Result<String> {
+    /// `(part, merged index of its first page in the stretch)` of each stretch of consecutive
+    /// pages of one part: a plain merge has one stretch per part, a binder one per slip sheet.
+    fn stretches(&self) -> Vec<(usize, usize)> {
+        let Some(plan) = &self.plan else {
+            return self.page_offsets.iter().copied().enumerate().collect();
+        };
+        let mut out: Vec<(usize, usize)> = Vec::new();
+        let mut prev: Option<(usize, usize)> = None;
+        for (at, (part, page)) in plan.order.iter().enumerate() {
+            let continues =
+                prev.is_some_and(|(p, i)| p == *part && i.checked_add(1) == Some(*page));
+            if !continues {
+                out.push((*part, at));
+            }
+            prev = Some((*part, *page));
+        }
+        out
+    }
+
+    pub(crate) fn labels(&self) -> Result<String> {
         if self.parts.iter().all(|p| p.labels.is_empty()) {
             return Ok(String::new());
         }
         let mut nums = Vec::new();
         let mut runs = 0_usize;
-        for (part, off) in self.parts.iter().zip(&self.page_offsets) {
-            let off = i64::try_from(*off).map_err(|_| FolioError::Limit("page count"))?;
+        for (pi, off) in self.stretches() {
+            let part = self.parts.get(pi).ok_or(FOREIGN_REF)?;
+            let off = i64::try_from(off).map_err(|_| FolioError::Limit("page count"))?;
             if part.labels.is_empty() {
                 let st = off.saturating_add(1);
                 nums.extend_from_slice(format!("{off} << /S /D /St {st} >> ").as_bytes());
@@ -844,7 +998,7 @@ impl Merger<'_> {
     }
 
     /// The structure tree root, the new `Document` element and the rebuilt parent tree.
-    fn structure(&mut self) -> Result<String> {
+    pub(crate) fn structure(&mut self) -> Result<String> {
         let Some((root, doc)) = self.st else {
             return Ok(String::new());
         };
@@ -856,7 +1010,10 @@ impl Merger<'_> {
             else {
                 return Err(FolioError::Invalid("merge plan out of step"));
             };
-            write!(kids, "{} 0 R ", map.get(&t.doc).ok_or(FOREIGN_REF)?).ok();
+            // A binder lists its slip sheets between the parts, below.
+            if self.plan.is_none() || i != 0 {
+                write!(kids, "{} 0 R ", map.get(&t.doc).ok_or(FOREIGN_REF)?).ok();
+            }
             let mut sorted: Vec<&(i64, Val)> = t.nums.iter().collect();
             sorted.sort_by_key(|(k, _)| *k);
             for (k, v) in sorted {
@@ -869,11 +1026,16 @@ impl Merger<'_> {
                 entries.push((key.to_string().into_bytes(), body));
             }
         }
-        let next: i64 = self
+        let mut next: i64 = self
             .parts
             .iter()
             .filter_map(|p| p.tags.as_ref().map(|t| t.next))
             .fold(0, i64::saturating_add);
+        if self.plan.is_some() {
+            let (list, more) = binder_structure(self, &mut entries)?;
+            kids = list;
+            next = next.saturating_add(more);
+        }
         let pt = write_tree(&mut self.o, "Nums", &entries)?;
         self.o.set(
             doc,
@@ -887,14 +1049,14 @@ impl Merger<'_> {
             .into_bytes(),
         )?;
         let mut extra = format!(" /MarkInfo << /Marked true >> /StructTreeRoot {root} 0 R");
-        if self.opts.info.title.is_some() {
+        if self.opts.info.title.is_some() && self.plan.is_none() {
             extra.push_str(" /ViewerPreferences << /DisplayDocTitle true >>");
         }
         Ok(extra)
     }
 }
 
-fn check_parts(parts: &[MergePart<'_>], limits: &Limits) -> Result<()> {
+pub(crate) fn check_parts(parts: &[MergePart<'_>], limits: &Limits) -> Result<()> {
     if parts.is_empty() {
         return Err(FolioError::Invalid("no parts to merge"));
     }
@@ -921,7 +1083,7 @@ fn check_parts(parts: &[MergePart<'_>], limits: &Limits) -> Result<()> {
 }
 
 /// Whether the merged file is tagged; refuses parts that cannot be merged under `opts`.
-fn consistent(parts: &[Part], opts: &MergeOptions) -> Result<bool> {
+pub(crate) fn consistent(parts: &[Part], opts: &MergeOptions) -> Result<bool> {
     let tagged = parts.iter().filter(|p| p.tags.is_some()).count();
     if tagged != 0 && tagged != parts.len() {
         return Err(FolioError::Unsupported(
@@ -960,14 +1122,32 @@ fn consistent(parts: &[Part], opts: &MergeOptions) -> Result<bool> {
 pub fn merge_pdfs(parts: &[MergePart<'_>], opts: &MergeOptions) -> Result<Vec<u8>> {
     let limits = &opts.limits;
     check_parts(parts, limits)?;
-    let mut meta = PdfDoc::new(*limits);
-    meta.set_info(opts.info.clone())?;
-    meta.set_pdfa(opts.pdfa, opts.pdfua);
-    meta.pdfa_metadata_check()?;
+    let meta = start(opts)?;
     let read = parts
         .iter()
         .map(|m| analyse(m.bytes, limits))
         .collect::<Result<Vec<_>>>()?;
+    let titles = parts.iter().map(|p| p.title).collect();
+    assemble(&meta, (read, titles), opts, None)
+}
+
+/// The information dictionary holder for a merge: the options checked before any part is read.
+pub(crate) fn start(opts: &MergeOptions) -> Result<PdfDoc> {
+    let mut meta = PdfDoc::new(opts.limits);
+    meta.set_info(opts.info.clone())?;
+    meta.set_pdfa(opts.pdfa, opts.pdfua);
+    meta.pdfa_metadata_check()?;
+    Ok(meta)
+}
+
+/// Join the parts read, in the order of `plan` (the order given when there is none).
+pub(crate) fn assemble(
+    meta: &PdfDoc,
+    (read, titles): (Vec<Part>, Vec<&str>),
+    opts: &MergeOptions,
+    plan: Option<Plan>,
+) -> Result<Vec<u8>> {
+    let limits = &opts.limits;
     let tagged = consistent(&read, opts)?;
     let mut o = Objects::default();
     let catalog = o.alloc()?;
@@ -980,7 +1160,7 @@ pub fn merge_pdfs(parts: &[MergePart<'_>], opts: &MergeOptions) -> Result<Vec<u8
     };
     let mut m = Merger {
         parts: &read,
-        titles: parts.iter().map(|p| p.title).collect(),
+        titles,
         opts,
         o,
         tree,
@@ -989,8 +1169,11 @@ pub fn merge_pdfs(parts: &[MergePart<'_>], opts: &MergeOptions) -> Result<Vec<u8
         parent_of: Vec::new(),
         page_offsets: Vec::new(),
         key_offsets: Vec::new(),
+        plan,
+        bstate: None,
     };
     m.allocate()?;
+    m.prepare()?;
     m.copy_objects()?;
     let mut extra = m.names()?;
     extra.push_str(&m.labels()?);
@@ -1000,6 +1183,7 @@ pub fn merge_pdfs(parts: &[MergePart<'_>], opts: &MergeOptions) -> Result<Vec<u8
     }
     extra.push_str(&m.outline()?);
     extra.push_str(&m.structure()?);
+    extra.push_str(&m.viewer());
     if let Some(level) = opts.pdfa {
         let ua = opts.pdfua && tagged;
         extra.push_str(&pdfa_entries(&mut m.o, &opts.info, level, ua, limits)?);

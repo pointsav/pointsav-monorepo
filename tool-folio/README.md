@@ -8,7 +8,7 @@ Working, version 0.1.0 for every crate; breaking changes to the IR are possible 
 
 | Output | Crate | State |
 |---|---|---|
-| PDF | `tool-folio-pdf` | Tagged, PDF/A structure, embedded Tinos serif face, deterministic compression, images, paragraph boxes, page chrome, cover pages, and links (a page reference is an internal link to its anchor) |
+| PDF | `tool-folio-pdf` | Tagged, PDF/A structure, embedded Tinos serif face, deterministic compression, images, paragraph boxes, page chrome, cover pages, and links (a page reference is an internal link to its anchor); merging of PDF files tool-folio wrote; a binder of such files with slip sheets, an INDEX button on every section page, a binder outline and viewer settings |
 | DOCX | `tool-folio-docx` | Styles, tables, headers and footers, images, per-section margins |
 | HTML | `tool-folio-html` | Themed output with loss notes |
 | XLSX | `tool-folio-xlsx` | Workbooks with styles and formulas; hidden sheets; optional recalculate on load |

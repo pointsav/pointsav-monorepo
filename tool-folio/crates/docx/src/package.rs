@@ -3,13 +3,15 @@
 
 //! Fixed package parts: content types, relationships, styles and document properties.
 
-use crate::ctx::{style_id, Ctx, Media, Part};
-use crate::format::{font_name, half_points, para_props, rfonts, run_props, twips};
+use crate::ctx::{style_id_with, Ctx, Media, Part};
+use crate::direct::lang;
+use crate::format::{font_name, half_points, hex, para_props, rfonts, run_props, twips};
+use crate::options::{check_name, check_name_text, is_builtin_name};
 use crate::xml::{escape_attr_into, escape_into};
 use core::fmt::Write;
-use tool_folio_core::Result;
+use tool_folio_core::{FolioError, Result};
 use tool_folio_ir::{ImageFormat, Meta};
-use tool_folio_layout::{Family, Theme};
+use tool_folio_layout::Family;
 
 pub(crate) const DECL: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
 pub(crate) const NS_R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -132,6 +134,7 @@ pub(crate) fn document_rels(cx: &Ctx, numbering: bool, settings: bool) -> Result
 /// styles are empty.
 pub(crate) fn styles(cx: &Ctx) -> Result<String> {
     let theme = cx.theme.as_ref();
+    let lang = lang(cx);
     let mut s = format!("{DECL}<w:styles xmlns:w=\"{NS_W}\">");
     s.push_str("<w:docDefaults><w:rPrDefault><w:rPr>");
     match theme {
@@ -146,28 +149,135 @@ pub(crate) fn styles(cx: &Ctx) -> Result<String> {
         }
         None => s.push_str("<w:sz w:val=\"22\"/>"),
     }
-    s.push_str("</w:rPr></w:rPrDefault></w:docDefaults>");
-    s.push_str("<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style>");
-    for outline in 0..6_u8 {
-        heading_style(&mut s, outline, theme)?;
+    write!(s, "{lang}</w:rPr></w:rPrDefault></w:docDefaults>").ok();
+    if lang.is_empty() {
+        s.push_str("<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/></w:style>");
+    } else {
+        write!(s, "<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\"><w:name w:val=\"Normal\"/><w:rPr>{lang}</w:rPr></w:style>").ok();
     }
-    s.push_str("<w:style w:type=\"paragraph\" w:styleId=\"ListParagraph\"><w:name w:val=\"List Paragraph\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:ind w:left=\"720\"/></w:pPr></w:style>");
-    s.push_str("<w:style w:type=\"character\" w:styleId=\"Hyperlink\"><w:name w:val=\"Hyperlink\"/><w:rPr><w:color w:val=\"0563C1\"/><w:u w:val=\"single\"/></w:rPr></w:style>");
-    let mut names: Vec<String> = Vec::new();
+    // Role style names never take a name Word or this writer already gives a style.
+    let mut names: Vec<String> = vec!["normal".to_string()];
+    if cx.opts.ts_only {
+        own_builtin_styles(&mut s, cx, &mut names)?;
+    } else {
+        builtin_styles(&mut s, cx, &lang)?;
+        for n in 1..=6 {
+            names.push(format!("heading {n}"));
+        }
+        names.push("list paragraph".to_string());
+        names.push("hyperlink".to_string());
+    }
     for r in &cx.para_roles {
-        role_style(&mut s, ("paragraph", r), theme, &mut names)?;
+        role_style(&mut s, ("paragraph", r), cx, &mut names)?;
     }
     for r in &cx.char_roles {
-        role_style(&mut s, ("character", r), theme, &mut names)?;
+        role_style(&mut s, ("character", r), cx, &mut names)?;
     }
     s.push_str("</w:styles>");
     Ok(s)
 }
 
-/// Heading style `outline + 1`: bold and kept with the next paragraph; with a theme also the
-/// theme's size and spacing.
-fn heading_style(s: &mut String, outline: u8, theme: Option<&Theme>) -> Result<()> {
-    let level = outline.saturating_add(1);
+/// Word's built-in styles the writer has always written: headings 1 to 6, `List Paragraph`
+/// and `Hyperlink`, each with the document language when it is written.
+fn builtin_styles(s: &mut String, cx: &Ctx, lang: &str) -> Result<()> {
+    for outline in 0..6_u8 {
+        let level = outline.saturating_add(1);
+        let names = (format!("Heading{level}"), format!("heading {level}"));
+        heading_style(s, outline, &names, cx)?;
+    }
+    let list_lang = if lang.is_empty() {
+        String::new()
+    } else {
+        format!("<w:rPr>{lang}</w:rPr>")
+    };
+    write!(s, "<w:style w:type=\"paragraph\" w:styleId=\"ListParagraph\"><w:name w:val=\"List Paragraph\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:ind w:left=\"720\"/></w:pPr>{list_lang}</w:style>").ok();
+    write!(s, "<w:style w:type=\"character\" w:styleId=\"Hyperlink\"><w:name w:val=\"Hyperlink\"/><w:rPr><w:color w:val=\"0563C1\"/><w:u w:val=\"single\"/>{lang}</w:rPr></w:style>").ok();
+    Ok(())
+}
+
+/// With `ts_only`: the prefixed styles of the heading levels, the list items and the links the
+/// document uses, and nothing else; their names are reserved in `names` before the roles'.
+fn own_builtin_styles(s: &mut String, cx: &Ctx, names: &mut Vec<String>) -> Result<()> {
+    let prefix = &cx.opts.prefix;
+    for outline in 0..6_u8 {
+        if cx.heading_levels & 1_u8.checked_shl(u32::from(outline)).unwrap_or(0) == 0 {
+            continue;
+        }
+        let level = outline.saturating_add(1);
+        let name = unique(names, &format!("{prefix}Heading {level}"), true)?;
+        heading_style(s, outline, &(cx.heading_id(level), name), cx)?;
+    }
+    let lang = lang(cx);
+    if cx.used_list {
+        let name = unique(names, &format!("{prefix}List Paragraph"), true)?;
+        write!(
+            s,
+            "<w:style w:type=\"paragraph\" w:customStyle=\"1\" w:styleId=\"{}\"><w:name w:val=\"",
+            cx.list_id()
+        )
+        .ok();
+        escape_attr_into(s, &name)?;
+        s.push_str("\"/><w:basedOn w:val=\"Normal\"/><w:pPr><w:ind w:left=\"720\"/></w:pPr>");
+        if !lang.is_empty() {
+            write!(s, "<w:rPr>{lang}</w:rPr>").ok();
+        }
+        s.push_str("</w:style>");
+    }
+    if cx.used_link {
+        let name = unique(names, &format!("{prefix}Hyperlink"), true)?;
+        let ink = cx
+            .theme
+            .as_ref()
+            .map_or_else(|| "0563C1".to_string(), |t| hex(t.link_ink));
+        write!(
+            s,
+            "<w:style w:type=\"character\" w:customStyle=\"1\" w:styleId=\"{}\"><w:name w:val=\"",
+            cx.link_style_id()
+        )
+        .ok();
+        escape_attr_into(s, &name)?;
+        write!(
+            s,
+            "\"/><w:rPr><w:color w:val=\"{ink}\"/><w:u w:val=\"single\"/>{lang}</w:rPr></w:style>"
+        )
+        .ok();
+    }
+    Ok(())
+}
+
+/// `base`, or `base (n)` for the first `n` from 2 whose name differs from every name in `names`
+/// without regard to case (Word compares style names so), which is then reserved. With `check`
+/// the name is bounded and has no control or invisible character.
+///
+/// # Errors
+/// `Invalid` when `base` is one of Word's built-in style names (without regard to case): a style
+/// the writer names never takes a built-in name, numbered or not. With the default prefix (`TS `)
+/// no name is one, so this refuses only a prefix (or an empty one) that would give one.
+fn unique(names: &mut Vec<String>, base: &str, check: bool) -> Result<String> {
+    if is_builtin_name(base) {
+        return Err(FolioError::Invalid(
+            "style name is a Word built-in style name",
+        ));
+    }
+    let mut name = base.to_string();
+    let mut n = 1_u32;
+    // Every pass adds one to `n`; there are at most as many names as styles, so it ends.
+    while names.contains(&name.to_lowercase()) {
+        n = n.saturating_add(1);
+        name = format!("{base} ({n})");
+    }
+    if check {
+        check_name(&name)?;
+    }
+    names.push(name.to_lowercase());
+    Ok(name)
+}
+
+/// Heading style `outline + 1` with id and name `id_name`: bold and kept with the next
+/// paragraph; with a theme also the theme's size and spacing; with the document language.
+fn heading_style(s: &mut String, outline: u8, id_name: &(String, String), cx: &Ctx) -> Result<()> {
+    let theme = cx.theme.as_ref();
+    let (id, name) = id_name;
     let (spacing, size) = match theme {
         Some(t) => {
             let sz = t
@@ -186,9 +296,21 @@ fn heading_style(s: &mut String, outline: u8, theme: Option<&Theme>) -> Result<(
         }
         None => (String::new(), String::new()),
     };
+    let custom = if cx.opts.ts_only {
+        " w:customStyle=\"1\""
+    } else {
+        ""
+    };
     write!(
         s,
-        "<w:style w:type=\"paragraph\" w:styleId=\"Heading{level}\"><w:name w:val=\"heading {level}\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:keepNext/>{spacing}<w:outlineLvl w:val=\"{outline}\"/></w:pPr><w:rPr><w:b/>{size}</w:rPr></w:style>"
+        "<w:style w:type=\"paragraph\"{custom} w:styleId=\"{id}\"><w:name w:val=\""
+    )
+    .ok();
+    escape_attr_into(s, name)?;
+    write!(
+        s,
+        "\"/><w:basedOn w:val=\"Normal\"/><w:next w:val=\"Normal\"/><w:pPr><w:keepNext/>{spacing}<w:outlineLvl w:val=\"{outline}\"/></w:pPr><w:rPr><w:b/>{size}{}</w:rPr></w:style>",
+        lang(cx)
     )
     .ok();
     Ok(())
@@ -200,22 +322,20 @@ fn heading_style(s: &mut String, outline: u8, theme: Option<&Theme>) -> Result<(
 fn role_style(
     s: &mut String,
     (kind, role): (&str, &str),
-    theme: Option<&Theme>,
+    cx: &Ctx,
     names: &mut Vec<String>,
 ) -> Result<()> {
+    let theme = cx.theme.as_ref();
     let k = if kind == "paragraph" { 'P' } else { 'C' };
-    let base = format!("TS {role}");
-    let mut name = base.clone();
-    let mut n = 1_u32;
-    while names.contains(&name.to_lowercase()) {
-        n = n.saturating_add(1);
-        name = format!("{base} ({n})");
+    let check = cx.opts.check_names;
+    if check {
+        check_name_text(role)?;
     }
-    names.push(name.to_lowercase());
+    let name = unique(names, &format!("{}{role}", cx.opts.prefix), check)?;
     write!(
         s,
         "<w:style w:type=\"{kind}\" w:customStyle=\"1\" w:styleId=\"{}\"><w:name w:val=\"",
-        style_id(k, role)
+        style_id_with(&cx.opts.id_prefix, k, role)
     )
     .ok();
     escape_attr_into(s, &name)?;
@@ -223,6 +343,7 @@ fn role_style(
     if kind == "paragraph" {
         s.push_str("<w:basedOn w:val=\"Normal\"/>");
     }
+    let mut rpr = String::new();
     if let Some((t, r)) = theme.and_then(|t| t.roles.get(role).map(|r| (t, r))) {
         if kind == "paragraph" {
             let ppr = para_props(&r.para, &t.table)?;
@@ -230,10 +351,11 @@ fn role_style(
                 write!(s, "<w:pPr>{ppr}</w:pPr>").ok();
             }
         }
-        let rpr = run_props(r, t.body_family, t.sans_font.as_deref())?;
-        if !rpr.is_empty() {
-            write!(s, "<w:rPr>{rpr}</w:rPr>").ok();
-        }
+        rpr = run_props(r, t.body_family, t.sans_font.as_deref())?;
+    }
+    rpr.push_str(&lang(cx));
+    if !rpr.is_empty() {
+        write!(s, "<w:rPr>{rpr}</w:rPr>").ok();
     }
     s.push_str("</w:style>");
     Ok(())
@@ -255,8 +377,18 @@ pub(crate) fn core_props(m: &Meta) -> Result<String> {
     Ok(s)
 }
 
-/// Document settings. `updateFields` makes Word refresh page-count and table-of-contents fields
-/// when the file is opened, because cached results cannot know the final pagination.
-pub(crate) fn settings() -> String {
-    format!("{DECL}<w:settings xmlns:w=\"{NS_W}\"><w:updateFields w:val=\"true\"/></w:settings>")
+/// Document settings. `updateFields` (when `update`) makes Word refresh page-count and
+/// table-of-contents fields when the file is opened, because cached results cannot know the
+/// final pagination; `compat` asks for a Word layout version. The schema puts `updateFields`
+/// before `compat`.
+pub(crate) fn settings(update: bool, compat: Option<u8>) -> String {
+    let mut s = format!("{DECL}<w:settings xmlns:w=\"{NS_W}\">");
+    if update {
+        s.push_str("<w:updateFields w:val=\"true\"/>");
+    }
+    if let Some(v) = compat {
+        write!(s, "<w:compat><w:compatSetting w:name=\"compatibilityMode\" w:uri=\"http://schemas.microsoft.com/office/word\" w:val=\"{v}\"/></w:compat>").ok();
+    }
+    s.push_str("</w:settings>");
+    s
 }

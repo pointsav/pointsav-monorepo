@@ -150,3 +150,61 @@ Levels: L1 text, L2 geometry, L3 XML skeleton, L4 pixel.
 | 197 | T | n/a | `crates/ir/tests/consumer_feedback.rs` |
 | 198 | T | n/a | `crates/ir/tests/consumer_feedback.rs` |
 | 199 | T | n/a | `tests/facade.rs` |
+| 200 | T, I | L1, L3 | `crates/pdf/tests/binder.rs`, `crates/pdf/tests/merge.rs`; `determinism` (26 rows unchanged); `pdfinfo` and Ghostscript on the written binder |
+| 201 | T, I | L1, L2, L3 | `crates/pdf/tests/binder.rs`; pdftoppm render of a slip sheet |
+| 202 | T, I | L2 | `crates/pdf/src/stamp.rs`, `crates/pdf/tests/binder.rs`; pdftoppm render of the three rotated pages (upright button at the visual lower right) |
+| 203 | T | L2, L3 | `crates/pdf/tests/binder.rs`, `crates/pdf/src/stamp.rs` |
+| 204 | T | L3 | `crates/pdf/tests/binder.rs` |
+| 205 | T | L3 | `crates/pdf/tests/binder.rs` |
+| 206 | T, I | L3 | `crates/pdf/tests/binder.rs`; Ghostscript on the PDF/A binder; no PDF/A or PDF/UA validator |
+| 207 | T | L3 | `crates/pdf/tests/binder.rs` |
+| 208 | T, F | L3 | `crates/pdf/tests/binder.rs`, `crates/pdf/src/stamp.rs` |
+| 209 | T | L3 | `crates/pdf/tests/binder.rs` |
+| 210 | T | n/a | `tests/facade.rs` |
+| 211 | T, F | L3 | `crates/pdf/tests/binder.rs`, `crates/pdf/tests/merge.rs`; `cargo xtask fuzz` |
+| 212 | T | L3 | `crates/pdf/tests/binder.rs`, `crates/pdf/src/scan.rs` |
+| 213 | T | L3 | `crates/pdf/tests/binder.rs` |
+| 214 | T | n/a | `crates/pdf/tests/binder.rs`, `crates/pdf/src/binder.rs` |
+| 215 | T | n/a | `crates/pdf/tests/binder.rs`, `crates/pdf/src/binder.rs` |
+| 216 | T | n/a | `crates/pdf/tests/binder.rs` |
+| 217 | T, F | L3 | `crates/pdf/tests/binder.rs`, `crates/pdf/src/stamp.rs`; `cargo xtask fuzz` |
+| 218 | T | bytes | `crates/pdf/tests/binder_options.rs` (SHA-256 pins of five binders), `crates/pdf/src/binder.rs`, `crates/pdf/src/stamp.rs`; `determinism` (26 rows unchanged) |
+| 219 | T | L1, L2, L3 | `crates/pdf/tests/binder_options.rs` (text positions and rules read from the slip content streams, links counted), `crates/pdf/src/binder.rs` |
+| 220 | T | L1, L3 | `crates/pdf/tests/binder_options.rs` |
+| 221 | T | L2 | `crates/pdf/tests/binder_options.rs`, `crates/pdf/src/stamp.rs` |
+| 222 | T | L2 | `crates/pdf/tests/binder_options.rs`, `crates/pdf/src/stamp.rs` (rotations 0, 90, 180, 270) |
+| 223 | T | L3 | `crates/pdf/tests/binder_options.rs` |
+| 224 | T | L1, L2 | `crates/pdf/tests/binder_options.rs` (content stream operators and positions) |
+| 225 | T | L3 | `crates/pdf/tests/binder_options.rs`, `crates/pdf/src/binder.rs` |
+| 226 | T | L3 | `crates/pdf/tests/binder_options.rs` (name tree entries and link targets read back) |
+| 227 | T, F | n/a | `crates/pdf/tests/binder_options.rs`; `cargo xtask fuzz` (pdf kind, binder_options arm) |
+| 228 | T | L3 | `crates/pdf/tests/binder_options.rs`; no PDF/A or PDF/UA validator, no viewer followed a link |
+| 229 | T | n/a | `tests/facade.rs` |
+| 230 | T, F | L3 | `crates/pdf/tests/binder_options.rs`, `crates/pdf/tests/merge.rs`; `cargo xtask fuzz` |
+| 240 | T | L2 | `crates/layout/tests/tabs.rs` |
+| 241 | T | L2 | `crates/layout/src/text.rs`, `crates/layout/tests/tabs.rs` |
+| 242 | T | L2 | `crates/layout/tests/tabs.rs` (layout dump equal to the space form) |
+| 243 | T | L2 | `crates/layout/tests/tabs.rs` |
+| 244 | T, F | L2 | `crates/layout/tests/tabs.rs` |
+| 245 | T | L2, L3 | `tests/tab_parity.rs`; Word not run |
+| 246 | G, T | bytes | `determinism`, `golden` |
+| 250 | T | L3 | `crates/docx/src/options.rs`, `crates/docx/tests/options.rs` |
+| 251 | T | L3 | `crates/docx/tests/options.rs`, `tests/facade.rs`; `determinism` (26 rows unchanged) |
+| 252 | T | L3 | `crates/docx/src/options.rs`, `crates/docx/tests/options.rs` |
+| 253 | T, I | L3 | `crates/docx/tests/options.rs`; the consumer's style-set rule shape re-implemented over a probe file |
+| 254 | T | L3 | `crates/docx/src/options.rs`, `crates/docx/tests/options.rs` |
+| 255 | T, I | L3 | `crates/docx/tests/options.rs`; the consumer's direct-formatting rule shape re-implemented over a probe file |
+| 256 | T | L3 | `crates/docx/tests/options.rs` |
+| 257 | T | L3 | `crates/docx/tests/options.rs`, `tests/facade.rs` |
+| 258 | T | L3 | `crates/docx/tests/options.rs` |
+| 259 | T | L3 | `crates/docx/src/options.rs`, `crates/docx/tests/options.rs`; the name list is a list, not a schema (no Word or schema validator on this VM) |
+| 260 | T | L2, L3 | `crates/docx/tests/options.rs` (the indent against a layout run with the Tinos faces) |
+| 261 | T | L3 | `crates/docx/tests/options.rs` |
+| 262 | T | L1, L2 | `crates/layout/src/text.rs`, `crates/layout/tests/tabs.rs` (layout dump); `determinism` (26 rows) and `golden` (10 dumps) unchanged |
+| 263 | T | n/a | `crates/docx/src/options.rs` |
+| 264 | T | L1, L3 | `crates/pdf/tests/binder_options.rs` |
+| 265 | T | n/a | `crates/pdf/src/binder.rs`, `crates/pdf/tests/binder_options.rs` |
+| 266 | T | n/a | `crates/pdf/tests/binder_options.rs` |
+| 267 | T | L3 | `crates/pdf/tests/binder_options.rs` (destinations read back with the test reader; no viewer) |
+| 268 | T | L1, L3 | `crates/pdf/src/binder.rs`, `crates/pdf/tests/binder_options.rs` |
+| 269 | F | n/a | `cargo xtask fuzz` (pdf kind) |

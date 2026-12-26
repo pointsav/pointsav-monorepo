@@ -396,9 +396,14 @@ fn direct(doc: &Document, t: Target, opts: &Options) -> (Vec<u8>, Vec<&'static s
             o.limits = opts.limits;
             tool_folio_pdf::render_pdf(doc, &fonts, &opts.theme, &o).unwrap()
         }
-        Target::Docx => {
-            tool_folio_docx::render_docx_themed(doc, &opts.theme, &opts.limits, opts.level).unwrap()
-        }
+        Target::Docx => tool_folio_docx::render_docx_opts(
+            doc,
+            &opts.theme,
+            &opts.limits,
+            opts.level,
+            &opts.docx,
+        )
+        .unwrap(),
         Target::Html => {
             let o = tool_folio_html::RenderOptions {
                 limits: opts.limits,
@@ -882,4 +887,194 @@ fn a_dense_table_size_is_set_through_a_theme_role_the_facade_can_name() {
     let dense = render_with(&doc, Target::Pdf, &opts).unwrap();
     assert_ne!(plain.bytes, dense.bytes);
     assert!(dense.bytes.starts_with(b"%PDF-"));
+}
+
+// REQ: FOLIO-REQ-210
+#[test]
+fn render_binder_writes_the_backend_bytes_and_takes_fonts_theme_and_limits_from_the_options() {
+    use tool_folio::{Binder, BinderOptions, BinderSection, PdfInfo};
+    let info = PdfInfo {
+        title: Some("Facade binder".into()),
+        creation_date: Some("2026-02-03".into()),
+        lang: Some("en".into()),
+        ..PdfInfo::default()
+    };
+    let make = |opts: &Options| {
+        let a = render_with(&flow(), Target::Pdf, opts).unwrap();
+        let b = render_with(&binder(), Target::Pdf, opts).unwrap();
+        (a.bytes, b.bytes)
+    };
+    for fonts in [FontChoice::Tinos, FontChoice::Std14] {
+        let opts = Options {
+            fonts,
+            ..Options::default()
+        };
+        let (a, b) = make(&opts);
+        let secs = [
+            BinderSection::new("Flow", &a).with_subtitle("A table"),
+            BinderSection::new("Binder", &b).with_label("with page references"),
+        ];
+        let binder = Binder::new("Facade package", &secs)
+            .with_options(BinderOptions::default().with_info(info.clone()));
+        let art = tool_folio::render_binder(&binder, &opts).unwrap();
+        assert_eq!(
+            (art.target, art.extension, art.media_type),
+            (Target::Pdf, "pdf", "application/pdf")
+        );
+        assert!(art.notes.is_empty() && art.bytes.starts_with(b"%PDF-"));
+        let faces = match fonts {
+            FontChoice::Std14 => tool_folio::Fonts::std14(),
+            _ => tool_folio::Fonts::tinos(&Limits::default()).unwrap(),
+        };
+        let direct = tool_folio_pdf::assemble_binder(&binder, &faces, &Theme::standard()).unwrap();
+        assert_eq!(art.bytes, direct, "{fonts:?}");
+        assert_eq!(
+            art.bytes,
+            tool_folio::render_binder(&binder, &opts).unwrap().bytes
+        );
+    }
+    // The options' limits replace the binder's own and arrive as the backend's typed error.
+    let (a, b) = make(&Options::default());
+    let secs = [
+        BinderSection::new("Flow", &a),
+        BinderSection::new("Binder", &b),
+    ];
+    let binder = Binder::new("Facade package", &secs);
+    let tight = Options {
+        limits: Limits::default().with_max_zip_entries(2),
+        ..Options::default()
+    };
+    assert!(matches!(
+        tool_folio::render_binder(&binder, &tight),
+        Err(Error::Backend {
+            target: Target::Pdf,
+            source: FolioError::Limit("section count")
+        })
+    ));
+    // A file tool-folio did not write is refused with the backend's own error.
+    let bad = [BinderSection::new("x", b"%PDF-1.4\n")];
+    let refused = tool_folio::render_binder(&Binder::new("T", &bad), &Options::default());
+    assert!(matches!(
+        refused,
+        Err(Error::Backend {
+            source: FolioError::Unsupported(_),
+            ..
+        })
+    ));
+}
+
+// REQ: FOLIO-REQ-229
+#[test]
+fn the_facade_names_the_binder_options_and_render_binder_writes_the_backend_bytes_with_them() {
+    use tool_folio::{
+        ActiveRow, Binder, BinderOptions, BinderSection, IndexPlacement, IndexStyle, IndexTarget,
+        OutlineTarget, PdfInfo, SlipEntry, SlipKind, SlipStyle, SlipTarget,
+    };
+    let info = PdfInfo {
+        title: Some("Facade binder".into()),
+        creation_date: Some("2026-02-03".into()),
+        lang: Some("en".into()),
+        ..PdfInfo::default()
+    };
+    let opts = Options {
+        fonts: FontChoice::Std14,
+        ..Options::default()
+    };
+    let cover = render_with(&flow(), Target::Pdf, &opts).unwrap().bytes;
+    let tab = render_with(&binder(), Target::Pdf, &opts).unwrap().bytes;
+    let secs = [
+        BinderSection::front_matter("Cover", &cover).with_outline_entry(true),
+        BinderSection::new("Tab one", &tab)
+            .with_subtitle("A table")
+            .with_index(IndexPlacement::Left),
+        BinderSection::new("Tab two", &tab).with_index(IndexPlacement::Off),
+    ];
+    let rows = [
+        SlipEntry::group("Tabs").with_rule(),
+        SlipEntry::section(1).with_label("1").with_page("3"),
+        SlipEntry::section(2).with_indent().with_note("later"),
+        SlipEntry::line("Cover").with_target(SlipTarget::Page {
+            section: 0,
+            page: 0,
+        }),
+    ];
+    assert!(matches!(rows[0].kind, SlipKind::Group { rule: true, .. }));
+    let style = SlipStyle::default()
+        .with_sub_line("Synthetic entity")
+        .with_rule(true)
+        .with_footer("A slip sheet.")
+        .with_active(ActiveRow::default().with_box(true));
+    let o = BinderOptions::default()
+        .with_info(info)
+        .with_slip_style(style)
+        .with_index_style(IndexStyle::default().with_size(pts(54), pts(14)))
+        .with_index_target(IndexTarget::FirstSlipSheet)
+        .with_outline_target(OutlineTarget::RowPage);
+    let b = Binder::new("Facade package", &secs)
+        .with_slip_list(&rows)
+        .with_options(o);
+    let art = tool_folio::render_binder(&b, &opts).unwrap();
+    let direct =
+        tool_folio_pdf::assemble_binder(&b, &tool_folio::Fonts::std14(), &Theme::standard())
+            .unwrap();
+    assert_eq!(art.bytes, direct);
+    assert!(art.notes.is_empty() && art.extension == "pdf");
+    // The default options through the facade write the bytes of `assemble_binder` with the
+    // default options, twice the same; that those are the bytes the binder wrote before the
+    // options existed is pinned by SHA-256 in the pdf crate's tests, not here.
+    let plain = [BinderSection::new("Tab one", &tab)];
+    let before = tool_folio::render_binder(&Binder::new("Plain", &plain), &opts).unwrap();
+    let again = tool_folio::render_binder(&Binder::new("Plain", &plain), &opts).unwrap();
+    assert_eq!(before.bytes, again.bytes);
+    let direct = tool_folio_pdf::assemble_binder(
+        &Binder::new("Plain", &plain),
+        &tool_folio::Fonts::std14(),
+        &Theme::standard(),
+    )
+    .unwrap();
+    assert_eq!(before.bytes, direct);
+}
+
+// REQ: FOLIO-REQ-251
+// REQ: FOLIO-REQ-257
+#[test]
+fn docx_options_reach_the_writer_and_the_default_is_unchanged() {
+    use tool_folio::{CompatMode, DocxOptions};
+    let doc = rich_for(Target::Docx);
+    // The default options are the bytes of the themed writer, as before this field existed.
+    let plain = render_with(&doc, Target::Docx, &Options::default()).unwrap();
+    let themed = tool_folio_docx::render_docx_themed(
+        &doc,
+        &Theme::standard(),
+        &Limits::default(),
+        Level::Default,
+    )
+    .unwrap();
+    assert_eq!(plain.bytes, themed);
+    let docx = DocxOptions::new()
+        .with_lang(true)
+        .with_compat_mode(Some(CompatMode::Word2013))
+        .with_ts_only_styles(true)
+        .with_direct_formatting(true);
+    let opts = Options {
+        docx,
+        ..Options::default()
+    };
+    let got = assert_matches_backend(&doc, Target::Docx, &opts, "docx options");
+    assert_ne!(got.bytes, plain.bytes);
+    assert_eq!(
+        got.bytes,
+        render_with(&doc, Target::Docx, &opts).unwrap().bytes
+    );
+    assert!(zip_has(&got.bytes, "word/settings.xml"));
+    // A refusal of the options arrives as the backend's typed error.
+    let mut bad = doc.clone();
+    bad.meta.lang = "en-x-private".into();
+    assert!(matches!(
+        render_with(&bad, Target::Docx, &opts),
+        Err(Error::Backend {
+            target: Target::Docx,
+            source: FolioError::Invalid(_)
+        })
+    ));
 }

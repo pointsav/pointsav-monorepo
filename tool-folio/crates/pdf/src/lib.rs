@@ -46,6 +46,7 @@
 
 #![forbid(unsafe_code)]
 
+mod binder;
 mod content;
 mod doc;
 mod embed;
@@ -57,7 +58,9 @@ mod objects;
 mod pdfa;
 mod reader;
 mod render;
+mod scan;
 mod serialize;
+mod stamp;
 mod structure;
 mod syntax;
 mod tags;
@@ -65,6 +68,10 @@ mod text;
 mod trees;
 mod xmp;
 
+pub use binder::{
+    assemble_binder, ActiveRow, Binder, BinderOptions, BinderSection, IndexPlacement, IndexStyle,
+    IndexTarget, OutlineTarget, SlipEntry, SlipKind, SlipStyle, SlipTarget,
+};
 pub use content::{ArtifactKind, Content};
 pub use doc::PdfDoc;
 pub use image::ImageId;

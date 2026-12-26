@@ -22,6 +22,11 @@
 //! rules (a single rule above a subtotal, a single above and a double below a total, over the
 //! columns from `rules_from_col`) as `ItemKind::Line` items, and a cell its indent.
 //!
+//! Tabs (REQ-240 to 246): in the first line of a left or justified paragraph whose role hangs its
+//! first line, a tab advances to the left indent, or once past it to the next 36 point stop from
+//! the left margin (never past the right edge); only the text after the last such tab of a
+//! justified line is stretched. Every other tab is a space.
+//!
 //! Paragraph boxes (F5.12): a paragraph with a boxed role is drawn inside a stroked rectangle (an artifact item,
 //! never a fill) whose weight and colour are the theme's table rule (`Theme::para_box`); the text is inset by the
 //! rule and four points of clear space, the padding is part of the height pagination fits, paragraphs of a boxed

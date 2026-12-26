@@ -77,6 +77,10 @@ pub(crate) struct Geom {
     pub(crate) first: Emu,
     /// Exact line height; `None` takes the theme's percentage of the font size.
     pub(crate) leading: Option<Emu>,
+    /// The hanging-indent tab rule (REQ-240): `Some(origin)` when a tab in the first line
+    /// advances to the next tab stop (the left indent `x0`, then every [`DEFAULT_TAB_STOP`] from
+    /// `origin`, the left margin in the same coordinates); `None` keeps a tab a space.
+    pub(crate) hang_tab: Option<Emu>,
 }
 
 impl Geom {
@@ -88,7 +92,57 @@ impl Geom {
             align,
             first: Emu::ZERO,
             leading: None,
+            hang_tab: None,
         }
+    }
+}
+
+/// Word's default tab stop interval (720 twips, half an inch): a tab past the hanging indent
+/// advances to the next multiple of it from the left margin (REQ-241).
+pub(crate) const DEFAULT_TAB_STOP: i64 = 36 * tool_folio_core::EMU_PER_POINT;
+
+/// The tab stops of the first line of a hanging paragraph, in EMU from the first line's left edge.
+#[derive(Clone, Copy, Debug)]
+struct TabRule {
+    /// The left indent (the implicit stop of the hanging indent): positive.
+    indent: i64,
+    /// The left margin, from which default stops are counted: zero or negative.
+    origin: i64,
+    /// The right edge of the first line: no tab advances past it.
+    right: i64,
+}
+
+impl TabRule {
+    /// The rule for `g`, when it has one: a hanging first line (`first` negative).
+    fn of(g: &Geom) -> Option<Self> {
+        let origin = g.hang_tab?;
+        if g.first >= Emu::ZERO {
+            return None;
+        }
+        let start = g.x0.raw().saturating_add(g.first.raw());
+        Some(Self {
+            indent: g.first.raw().saturating_neg(),
+            origin: origin.raw().saturating_sub(start),
+            right: g.width.raw().saturating_sub(g.first.raw()),
+        })
+    }
+
+    /// The advance of a tab whose pen is at `pen`: to the left indent while the pen is short of
+    /// it, else to the next default stop strictly past the pen; never past the right edge, never
+    /// negative. No minimum: a pen just short of a stop gets a narrow tab, as in Word.
+    fn advance(self, pen: i64) -> i64 {
+        let target = if pen < self.indent {
+            self.indent
+        } else {
+            let k = pen
+                .saturating_sub(self.origin)
+                .checked_div(DEFAULT_TAB_STOP)
+                .unwrap_or(0)
+                .saturating_add(1);
+            self.origin
+                .saturating_add(k.saturating_mul(DEFAULT_TAB_STOP))
+        };
+        target.min(self.right).saturating_sub(pen).max(0)
     }
 }
 
@@ -100,6 +154,9 @@ struct Measured {
     widths: Vec<i64>,
     /// Per character: drawn with a substitute width.
     subst: Vec<bool>,
+    /// Per character: for a tab under the hanging-indent rule, the advance of the space it is
+    /// drawn as (its entry in `widths` is the advance to its tab stop); `None` for the rest.
+    tab: Vec<Option<i64>>,
     anchors: Vec<(usize, usize)>,
 }
 
@@ -126,7 +183,19 @@ fn widest_digit(ctx: &Ctx<'_>, st: Style) -> Result<i64> {
     Ok(w)
 }
 
-fn measure(ctx: &Ctx<'_>, segs: &[Seg]) -> Result<Measured> {
+impl Measured {
+    /// Append character `c` of segment `si` with its advance, substitution flag and tab mark.
+    fn push(&mut self, c: char, si: usize, (w, sub): (i64, bool), tab: Option<i64>) {
+        self.chars.push((self.full.len(), c));
+        self.full.push(c);
+        self.seg_of.push(si);
+        self.widths.push(w);
+        self.subst.push(sub);
+        self.tab.push(tab);
+    }
+}
+
+fn measure(ctx: &Ctx<'_>, segs: &[Seg], rule: Option<TabRule>) -> Result<Measured> {
     let bytes = segs
         .iter()
         .fold(0_usize, |a, s| a.saturating_add(s.text.len()));
@@ -137,8 +206,12 @@ fn measure(ctx: &Ctx<'_>, segs: &[Seg]) -> Result<Measured> {
         seg_of: Vec::new(),
         widths: Vec::new(),
         subst: Vec::new(),
+        tab: Vec::new(),
         anchors: Vec::new(),
     };
+    // The pen of the first line, while no line terminator has been seen: the tab rule applies
+    // to it only.
+    let mut pen = rule.map(|r| (r, 0_i64));
     for (si, seg) in segs.iter().enumerate() {
         if seg.anchor.is_some() {
             m.anchors.push((m.full.len(), si));
@@ -169,11 +242,17 @@ fn measure(ctx: &Ctx<'_>, segs: &[Seg]) -> Result<Measured> {
                     (w.raw(), sub)
                 }
             };
-            m.chars.push((m.full.len(), c));
-            m.full.push(c);
-            m.seg_of.push(si);
-            m.widths.push(w);
-            m.subst.push(sub);
+            let plain = digit.is_none() && seg.blank.is_none();
+            let (w, tab) = match pen {
+                Some((r, at)) if raw == '\t' && plain => (r.advance(at), Some(w)),
+                _ => (w, None),
+            };
+            pen = match pen {
+                _ if c == '\n' => None,
+                Some((r, at)) => Some((r, at.saturating_add(w))),
+                None => None,
+            };
+            m.push(c, si, (w, sub), tab);
         }
     }
     Ok(m)
@@ -185,6 +264,10 @@ struct Group {
     text: String,
     /// The advance of each character of `text`.
     advances: Vec<i64>,
+    /// Per character: `Some(space advance)` for a tab under the hanging-indent rule.
+    tabs: Vec<Option<i64>>,
+    /// Per character: a space a justified line may widen (every space after the line's last tab).
+    stretch: Vec<bool>,
     width: i64,
     subst: usize,
 }
@@ -201,21 +284,30 @@ fn groups(m: &Measured, range: core::ops::Range<usize>) -> (Vec<Group>, bool) {
         end = end.saturating_sub(1);
     }
     let dropped = end < range.end;
+    // Spaces up to the line's last tab keep their width when it is justified (Word justifies
+    // only the text after the last tab), so the tab stops hold.
+    let last_tab = (range.start..end)
+        .rev()
+        .find(|&i| m.tab.get(i).is_some_and(Option::is_some));
     let mut out: Vec<Group> = Vec::new();
     for i in range.start..end {
-        let (Some(&(_, c)), Some(&si), Some(&w), Some(&sub)) = (
+        let (Some(&(_, c)), Some(&si), Some(&w), Some(&sub), Some(&tab)) = (
             m.chars.get(i),
             m.seg_of.get(i),
             m.widths.get(i),
             m.subst.get(i),
+            m.tab.get(i),
         ) else {
             continue;
         };
         let sub = usize::from(sub);
+        let stretch = c == ' ' && tab.is_none() && last_tab.is_none_or(|t| i > t);
         match out.last_mut() {
             Some(g) if g.seg == si => {
                 g.text.push(c);
                 g.advances.push(w);
+                g.tabs.push(tab);
+                g.stretch.push(stretch);
                 g.width = g.width.saturating_add(w);
                 g.subst = g.subst.saturating_add(sub);
             }
@@ -223,6 +315,8 @@ fn groups(m: &Measured, range: core::ops::Range<usize>) -> (Vec<Group>, bool) {
                 seg: si,
                 text: c.to_string(),
                 advances: vec![w],
+                tabs: vec![tab],
+                stretch: vec![stretch],
                 width: w,
                 subst: sub,
             }),
@@ -348,7 +442,7 @@ impl Build<'_, '_> {
             Align::Justify => {
                 let spaces = gs
                     .iter()
-                    .map(|g| g.text.matches(' ').count())
+                    .map(|g| g.stretch.iter().filter(|s| **s).count())
                     .fold(0_usize, usize::saturating_add);
                 if !place.last && !forced && spaces > 0 {
                     gaps = Gaps::split(slack.raw(), i64::try_from(spaces).unwrap_or(i64::MAX));
@@ -459,6 +553,11 @@ fn push_pieces(
     let mut at = x;
     for (text, w, extra) in pieces {
         let w = Emu::from_raw(w);
+        if text.is_empty() {
+            // Defensive: an empty piece draws nothing, only its advance.
+            at = at.checked_add(w)?.checked_add(Emu::from_raw(extra))?;
+            continue;
+        }
         f.items.push(Item {
             node: seg.node,
             role: seg.role,
@@ -482,17 +581,43 @@ fn push_pieces(
 }
 
 /// The items of a group: the whole text, or when the line is stretched one piece per word (each
-/// with its trailing space) and the extra width that follows it.
+/// with its trailing space) and the extra width that follows it. A tab under the hanging-indent
+/// rule also ends a piece: it is drawn as a space glyph and the rest of its advance follows as
+/// extra width. A tab narrower than a space is still drawn as a space glyph (so text extraction
+/// keeps the word break), its piece only as wide as the tab's advance: the next piece is placed
+/// at the tab stop, over the end of the glyph's own advance. A tab right after a piece that ends
+/// in a tab's glyph (tabs in a row, or past the right edge) adds only its advance, so a run of
+/// zero-width tabs draws one glyph, not one each.
 fn pieces_of(g: &Group, gaps: &mut Gaps) -> Vec<(String, i64, i64)> {
-    if !gaps.stretches() {
+    let tabbed = g.tabs.iter().any(Option::is_some);
+    if !gaps.stretches() && !tabbed {
         return vec![(g.text.clone(), g.width, 0)];
     }
-    let mut pieces = Vec::new();
+    let mut pieces: Vec<(String, i64, i64)> = Vec::new();
     let (mut text, mut w) = (String::new(), 0_i64);
-    for (c, adv) in g.text.chars().zip(&g.advances) {
+    // The last piece ended in a tab's glyph and nothing has been added since.
+    let mut after_tab = false;
+    let marks = g.advances.iter().zip(g.tabs.iter().zip(&g.stretch));
+    for (c, (adv, (tab, stretch))) in g.text.chars().zip(marks) {
+        if let Some(space) = *tab {
+            if *adv < space && after_tab && text.is_empty() {
+                if let Some(last) = pieces.last_mut() {
+                    last.2 = last.2.saturating_add(*adv);
+                    continue;
+                }
+            }
+            text.push(c);
+            let glyph = (*adv).min(space);
+            w = w.saturating_add(glyph);
+            pieces.push((core::mem::take(&mut text), w, adv.saturating_sub(glyph)));
+            w = 0;
+            after_tab = true;
+            continue;
+        }
+        after_tab = false;
         text.push(c);
         w = w.saturating_add(*adv);
-        if c == ' ' {
+        if *stretch && gaps.stretches() {
             pieces.push((core::mem::take(&mut text), w, gaps.next()));
             w = 0;
         }
@@ -533,16 +658,18 @@ pub(crate) fn link_target(t: &str) -> Result<LinkTarget> {
 
 /// Wrap the measured text: the first line `first` wide, the others `width` wide. The wrapper
 /// takes one width, so the text after the first line is wrapped again as a text of its own.
-fn wrap_ends(m: &Measured, (first, width): (i64, i64)) -> Vec<usize> {
+fn wrap_ends(m: &mut Measured, (first, width): (i64, i64)) -> Vec<usize> {
     let breaks = line_breaks(&m.full);
     let ends = wrap(&m.full, &m.widths, first, &breaks);
-    if first == width || ends.len() < 2 {
-        return ends;
-    }
     let Some(&e1) = ends.first() else {
         return ends;
     };
     let from = m.chars.partition_point(|(o, _)| *o < e1);
+    // A tab the first line did not take is an ordinary space again (REQ-240).
+    let reset = untab_from(m, from);
+    if (first == width && !reset) || ends.len() < 2 {
+        return ends;
+    }
     let tail = m.full.get(e1..).unwrap_or("");
     let widths = m.widths.get(from..).unwrap_or(&[]);
     let shifted: Vec<Break> = breaks
@@ -562,15 +689,28 @@ fn wrap_ends(m: &Measured, (first, width): (i64, i64)) -> Vec<usize> {
     out
 }
 
+/// Turn every tab at or after character `from` back into a plain space; true when there was one.
+fn untab_from(m: &mut Measured, from: usize) -> bool {
+    let mut any = false;
+    let tabs = m.tab.iter_mut().skip(from);
+    for (tab, w) in tabs.zip(m.widths.iter_mut().skip(from)) {
+        if let Some(space) = tab.take() {
+            *w = space;
+            any = true;
+        }
+    }
+    any
+}
+
 /// Lay out `segs` as lines no wider than `g.width` (the first line `g.width` less `g.first`).
 ///
 /// # Errors
 /// `Unsupported` for a character the font lacks (under `Reject`) or a glyph wider than the line,
 /// `Limit` when the item budget is spent.
 pub(crate) fn layout_lines(ctx: &Ctx<'_>, segs: &[Seg], g: Geom, base: Style) -> Result<Vec<Frag>> {
-    let m = measure(ctx, segs)?;
+    let mut m = measure(ctx, segs, TabRule::of(&g))?;
     let first_w = g.width.checked_sub(g.first)?.raw();
-    let ends = wrap_ends(&m, (first_w, g.width.raw()));
+    let ends = wrap_ends(&mut m, (first_w, g.width.raw()));
     let b = Build {
         ctx,
         segs,
@@ -631,4 +771,127 @@ fn attach_anchors(
         ai = ai.saturating_add(1);
     }
     ai
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{pieces_of, Align, Emu, Gaps, Geom, Group, TabRule, DEFAULT_TAB_STOP};
+
+    const PT: i64 = tool_folio_core::EMU_PER_POINT;
+
+    fn rule(x0: i64, first: i64, width: i64, origin: i64) -> Option<TabRule> {
+        TabRule::of(&Geom {
+            first: Emu::from_raw(first),
+            hang_tab: Some(Emu::from_raw(origin)),
+            ..Geom::new(Emu::from_raw(x0), Emu::from_raw(width), Align::Left)
+        })
+    }
+
+    // REQ: FOLIO-REQ-241
+    #[test]
+    fn the_tab_advance_follows_the_hanging_stop_then_the_default_stops() {
+        assert_eq!(DEFAULT_TAB_STOP, 36 * PT);
+        // Indent 36, hanging 36, 160 wide: the first line starts at the margin.
+        let r = rule(36 * PT, -36 * PT, 124 * PT, 0).unwrap();
+        assert_eq!(r.advance(0), 36 * PT);
+        assert_eq!(r.advance(15 * PT), 21 * PT);
+        assert_eq!(r.advance(36 * PT - 1), 1, "no minimum width");
+        assert_eq!(
+            r.advance(36 * PT),
+            36 * PT,
+            "a pen on a stop goes to the next one"
+        );
+        assert_eq!(r.advance(40 * PT), 32 * PT);
+        assert_eq!(r.advance(72 * PT), 36 * PT);
+        assert_eq!(
+            r.advance(150 * PT),
+            10 * PT,
+            "clamped at the right edge (160)"
+        );
+        assert_eq!(r.advance(160 * PT), 0);
+        assert_eq!(r.advance(200 * PT), 0, "never negative");
+        // Indent 48, hanging 36: the first line starts 12 in, so stops are 24, 60, ... from it.
+        let r = rule(48 * PT, -36 * PT, 112 * PT, 0).unwrap();
+        assert_eq!(r.advance(0), 36 * PT);
+        assert_eq!(r.advance(40 * PT), 20 * PT);
+        assert_eq!(r.advance(60 * PT), 36 * PT);
+        // A box inset moves the margin with the text (origin = inset).
+        let r = rule(41 * PT, -36 * PT, 114 * PT, 5 * PT).unwrap();
+        assert_eq!(r.advance(40 * PT), 32 * PT);
+        // No hanging first line, or no rule: none.
+        assert!(rule(36 * PT, 0, 124 * PT, 0).is_none());
+        assert!(rule(36 * PT, 12 * PT, 124 * PT, 0).is_none());
+        assert!(TabRule::of(&Geom::new(Emu::ZERO, Emu::from_raw(PT), Align::Left)).is_none());
+        // Extreme values saturate.
+        let r = rule(i64::MAX, -i64::MAX, i64::MAX, i64::MIN).unwrap();
+        assert!(r.advance(i64::MAX) >= 0);
+        assert!(r.advance(0) >= 0);
+    }
+
+    fn group(text: &str, advances: Vec<i64>, tabs: Vec<Option<i64>>) -> Group {
+        let n = advances.len();
+        Group {
+            seg: 0,
+            text: text.to_string(),
+            width: advances.iter().sum(),
+            advances,
+            tabs,
+            stretch: vec![false; n],
+            subst: 0,
+        }
+    }
+
+    // REQ: FOLIO-REQ-241
+    // REQ: FOLIO-REQ-262
+    #[test]
+    fn a_tab_is_a_space_glyph_and_its_piece_is_at_most_as_wide_as_its_advance() {
+        let p = |g: &Group| pieces_of(g, &mut Gaps::none());
+        // Exactly one space wide: drawn as the space, no extra.
+        let g = group("a b", vec![5, 3, 4], vec![None, Some(3), None]);
+        assert_eq!(
+            p(&g),
+            vec![("a ".to_string(), 8, 0), ("b".to_string(), 4, 0)]
+        );
+        // Wider: the space and the rest as extra.
+        let g = group("a b", vec![5, 10, 4], vec![None, Some(3), None]);
+        assert_eq!(
+            p(&g),
+            vec![("a ".to_string(), 8, 7), ("b".to_string(), 4, 0)]
+        );
+        // Narrower: still the space glyph (text extraction keeps the break), its piece only as
+        // wide as the tab, no extra; also at the start of a group.
+        let g = group(" b", vec![2, 4], vec![Some(3), None]);
+        assert_eq!(
+            p(&g),
+            vec![(" ".to_string(), 2, 0), ("b".to_string(), 4, 0)]
+        );
+        let g = group("a b", vec![5, 1, 4], vec![None, Some(3), None]);
+        assert_eq!(
+            p(&g),
+            vec![("a ".to_string(), 6, 0), ("b".to_string(), 4, 0)]
+        );
+        // Tabs in a row: a narrow or zero-width tab after a tab's glyph adds its advance to that
+        // piece and draws nothing more; a wide one draws its own glyph.
+        let g = group(
+            "a   b",
+            vec![5, 3, 1, 0, 4],
+            vec![None, Some(3), Some(3), Some(3), None],
+        );
+        assert_eq!(
+            p(&g),
+            vec![("a ".to_string(), 8, 1), ("b".to_string(), 4, 0)]
+        );
+        let g = group("a  b", vec![5, 3, 7, 4], vec![None, Some(3), Some(3), None]);
+        assert_eq!(
+            p(&g),
+            vec![
+                ("a ".to_string(), 8, 0),
+                (" ".to_string(), 3, 4),
+                ("b".to_string(), 4, 0)
+            ]
+        );
+        // No tab and no stretch: the group whole.
+        let g = group("a b", vec![5, 3, 4], vec![None; 3]);
+        assert_eq!(p(&g), vec![("a b".to_string(), 12, 0)]);
+    }
 }

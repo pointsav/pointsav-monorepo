@@ -7,7 +7,10 @@ use core::fmt::Write;
 use std::collections::BTreeSet;
 use tool_folio_core::{Emu, FolioError, Limits, Result, EMU_PER_POINT};
 use tool_folio_ir::ImageFormat;
-use tool_folio_layout::{ChromeRules, TableRules, Theme};
+use tool_folio_layout::{ChromeRules, Fonts, TableRules, Theme};
+
+use crate::direct::Look;
+use crate::options::Resolved;
 
 /// A header or footer part.
 pub(crate) struct Part {
@@ -75,6 +78,19 @@ pub(crate) struct Ctx {
     pub(crate) media: Vec<Media>,
     /// Next `wp:docPr` id (unique among the drawings of the document).
     pub(crate) next_drawing: u32,
+    /// The writer options.
+    pub(crate) opts: Resolved,
+    /// Heading levels used (bit `n - 1` for level `n`), for the styles of `ts_only`.
+    pub(crate) heading_levels: u8,
+    /// True once a list item is written.
+    pub(crate) used_list: bool,
+    /// True once a link is written.
+    pub(crate) used_link: bool,
+    /// With direct formatting, the look of the text of the paragraph being written.
+    pub(crate) run_look: Option<Look>,
+    /// With direct formatting, the faces list markers are measured in (parsed once, at the first
+    /// list).
+    pub(crate) list_faces: Option<Fonts<'static>>,
 }
 
 /// Left indent of one cell indent level when there is no theme: nine points, as the standard
@@ -121,6 +137,38 @@ impl Ctx {
         };
         format!("rId{}", idx.saturating_add(2))
     }
+    /// Style id of role `role` of kind `kind` under the options' id prefix.
+    pub(crate) fn style_id(&self, kind: char, role: &str) -> String {
+        style_id_with(&self.opts.id_prefix, kind, role)
+    }
+
+    /// Style id of heading level `level`: Word's `HeadingN`, or with `ts_only` a prefixed id.
+    pub(crate) fn heading_id(&self, level: u8) -> String {
+        if self.opts.ts_only {
+            format!("{}H_{level}", self.opts.id_prefix)
+        } else {
+            format!("Heading{level}")
+        }
+    }
+
+    /// Style id of list item paragraphs: Word's `ListParagraph`, or with `ts_only` a prefixed id.
+    pub(crate) fn list_id(&self) -> String {
+        if self.opts.ts_only {
+            format!("{}L_", self.opts.id_prefix)
+        } else {
+            "ListParagraph".to_string()
+        }
+    }
+
+    /// Style id of link runs: Word's `Hyperlink`, or with `ts_only` a prefixed id.
+    pub(crate) fn link_style_id(&self) -> String {
+        if self.opts.ts_only {
+            format!("{}K_", self.opts.id_prefix)
+        } else {
+            "Hyperlink".to_string()
+        }
+    }
+
     /// Next bookmark id.
     pub(crate) fn bookmark_id(&mut self) -> u32 {
         let id = self.next_bookmark;
@@ -129,12 +177,14 @@ impl Ctx {
     }
 }
 
-/// Injective style id for a role: `TSP_` (paragraph) or `TSC_` (character) plus the role with
-/// every byte outside `[A-Za-z0-9]` written as `_XX` (hex). Distinct roles, and the same role used
-/// as paragraph and as run style, never share an id.
+/// Injective style id for a role: the id prefix (`TS` by default), `P_` (paragraph) or `C_`
+/// (character), then the role with every byte outside `[A-Za-z0-9]` written as `_XX` (hex).
+/// Distinct roles, and the same role used as paragraph and as run style, never share an id; the
+/// kind letter after the fixed prefix keeps them apart from the heading (`H_`), list (`L_`) and
+/// link (`K_`) ids of `ts_only`, and the `_` from Word's built-in ids.
 #[must_use]
-pub(crate) fn style_id(kind: char, role: &str) -> String {
-    let mut s = format!("TS{kind}_");
+pub(crate) fn style_id_with(prefix: &str, kind: char, role: &str) -> String {
+    let mut s = format!("{prefix}{kind}_");
     for b in role.bytes() {
         if b.is_ascii_alphanumeric() {
             s.push(char::from(b));

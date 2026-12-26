@@ -8,7 +8,7 @@ Funcional; todos los crates están en la versión 0.1.0. Antes de la 1.0 pueden 
 
 | Salida | Crate | Estado |
 |---|---|---|
-| PDF | `tool-folio-pdf` | Etiquetado, estructura PDF/A, tipografía serif Tinos incrustada, compresión determinista, imágenes, recuadros de párrafo, encabezados y pies de página, portadas y enlaces (una referencia de página es un enlace interno a su ancla) |
+| PDF | `tool-folio-pdf` | Etiquetado, estructura PDF/A, tipografía serif Tinos incrustada, compresión determinista, imágenes, recuadros de párrafo, encabezados y pies de página, portadas y enlaces (una referencia de página es un enlace interno a su ancla); unión de archivos PDF escritos por tool-folio; una carpeta (binder) de esos archivos con hojas separadoras, un botón INDEX en cada página de sección, un índice de marcadores de la carpeta y ajustes del visor |
 | DOCX | `tool-folio-docx` | Estilos, tablas, encabezados y pies, imágenes, márgenes por sección |
 | HTML | `tool-folio-html` | Salida con tema y notas de pérdida |
 | XLSX | `tool-folio-xlsx` | Libros con estilos y fórmulas; hojas ocultas; recálculo opcional al abrir |

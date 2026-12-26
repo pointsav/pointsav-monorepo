@@ -358,12 +358,17 @@ fn para_blk(bc: &BlockCx<'_>, p: &Para, node: NodeId) -> Result<Blk> {
             "paragraph indent leaves no room for text",
         ));
     }
+    let align = p.align.or(ps.align).map_or(Align::Left, text_align);
+    // A tab in the first line of a hanging paragraph set left or justified advances to the
+    // left indent, then to Word's default stops from the left margin (REQ-240, 241).
+    let hang = ps.first_line < Emu::ZERO && matches!(align, Align::Left | Align::Justify);
     let geom = Geom {
         x0,
         width,
-        align: p.align.or(ps.align).map_or(Align::Left, text_align),
+        align,
         first: ps.first_line,
         leading: ps.leading,
+        hang_tab: hang.then_some(inset),
     };
     let frags = layout_lines(bc.ctx, &segs, geom, base)?;
     let mut blk = Blk {
