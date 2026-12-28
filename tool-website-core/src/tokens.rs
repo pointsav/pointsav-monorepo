@@ -466,6 +466,8 @@ pub fn scan_with(src: &[u8], token_file: bool, detail: bool) -> Scan {
 pub struct Report {
     pub files_read: usize,
     pub unreadable: usize,
+    /// Files named by `--exclude` and so not read.
+    pub excluded: usize,
     /// Custom property definitions in the token file, and distinct names among them.
     pub definitions: usize,
     pub distinct: usize,
@@ -503,6 +505,9 @@ impl Report {
             self.uses,
             self.broken
         );
+        if self.excluded > 0 {
+            let _ = writeln!(s, "excluded by --exclude (not read): {}", self.excluded);
+        }
         if names {
             for l in &self.names {
                 let _ = writeln!(s, "  {l}");
@@ -545,13 +550,30 @@ fn index_defs(tscan: &Scan) -> (BTreeMap<String, String>, BTreeSet<String>) {
 fn scan_css_files(
     dir: &Path,
     token_canon: &Path,
+    exclude: &[String],
     detail: bool,
     r: &mut Report,
 ) -> Result<Vec<(String, Scan)>, String> {
     let mut scans: Vec<(String, Scan)> = Vec::new();
-    for rel in files_of(dir)? {
+    let files = files_of(dir)?;
+    let wanted: BTreeSet<&str> = exclude
+        .iter()
+        .map(|e| e.strip_prefix("./").unwrap_or(e))
+        .collect();
+    // a name that matches no file is a typo, and a typo must not switch a check off quietly
+    if let Some(bad) = wanted.iter().find(|w| !files.iter().any(|f| f == *w)) {
+        return Err(format!(
+            "--exclude {bad}: no such .css file under {} (give the path as the findings print it)",
+            dir.display()
+        ));
+    }
+    for rel in files {
         let path = dir.join(&rel);
         if fs::canonicalize(&path).is_ok_and(|c| c == token_canon) {
+            continue;
+        }
+        if wanted.contains(rel.as_str()) {
+            r.excluded += 1;
             continue;
         }
         match fs::read(&path) {
@@ -614,6 +636,22 @@ pub fn check(dir: &Path, tokens: Option<&Path>) -> Result<Report, String> {
 /// # Errors
 /// As [`check`].
 pub fn check_with(dir: &Path, tokens: Option<&Path>, detail: bool) -> Result<Report, String> {
+    check_excluding(dir, tokens, detail, &[])
+}
+
+/// As [`check_with`], not reading the `.css` files named in `exclude`. Each is a path under `dir`
+/// written as the findings print it (`a/b.css`, forward slashes). A name that matches no `.css`
+/// file under `dir` is an error, so a misspelt exclusion cannot quietly stop a file being checked.
+/// The token file is never read as a stylesheet, whether named or not.
+///
+/// # Errors
+/// As [`check`], or an `exclude` name matches no file.
+pub fn check_excluding(
+    dir: &Path,
+    tokens: Option<&Path>,
+    detail: bool,
+    exclude: &[String],
+) -> Result<Report, String> {
     let token_path = tokens.map_or_else(|| dir.join("tokens.css"), Path::to_path_buf);
     let token_canon = fs::canonicalize(&token_path)
         .map_err(|e| format!("token file {}: {e}", token_path.display()))?;
@@ -633,7 +671,7 @@ pub fn check_with(dir: &Path, tokens: Option<&Path>, detail: bool) -> Result<Rep
         distinct: defined.len(),
         ..Report::default()
     };
-    let mut scans = scan_css_files(dir, &token_canon, detail, &mut r)?;
+    let mut scans = scan_css_files(dir, &token_canon, exclude, detail, &mut r)?;
     let label = token_path.display().to_string();
     scans.insert(0, (label, tscan));
     let mut local: BTreeSet<&str> = BTreeSet::new();
@@ -917,6 +955,45 @@ mod tests {
             let _ = scan_with(hard.as_bytes(), false, false);
         }
         assert!(cpu_secs() - t < 3.0, "took {} s", cpu_secs() - t);
+    }
+
+    #[test]
+    fn an_excluded_file_is_not_read_and_a_misspelt_name_is_an_error() {
+        let d = scratch();
+        put(&d, "tokens.css", TOK);
+        put(&d, "a.css", ".x { color: #112233; }");
+        put(
+            &d,
+            "sub/theme-local-overrides.css",
+            ".y { color: #112233; width: 4px; }",
+        );
+        let all = check(&d, None).unwrap();
+        let ex = ["sub/theme-local-overrides.css".to_string()];
+        let r = check_excluding(&d, None, true, &ex).unwrap();
+        assert_eq!((all.excluded, r.excluded), (0, 1));
+        assert_eq!(r.files_read, all.files_read - 1);
+        assert!(r.literals < all.literals);
+        assert!(r
+            .text(false)
+            .contains("excluded by --exclude (not read): 1"));
+        assert!(!all.text(false).contains("excluded"));
+        // `./` is accepted; the token file named is not counted as excluded
+        let ex2 = [
+            "./sub/theme-local-overrides.css".to_string(),
+            "tokens.css".to_string(),
+        ];
+        assert_eq!(check_excluding(&d, None, false, &ex2).unwrap().excluded, 1);
+        // a name that matches nothing is refused, never ignored
+        for bad in [
+            "sub/theme-local-override.css",
+            "A.css",
+            "sub",
+            "../a.css",
+            "",
+        ] {
+            let e = check_excluding(&d, None, false, &[bad.to_string()]).unwrap_err();
+            assert!(e.contains("no such .css file"), "{bad}: {e}");
+        }
     }
 
     #[test]

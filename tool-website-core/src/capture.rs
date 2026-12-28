@@ -9,7 +9,9 @@
 //! succeed. A capture has an overall time limit (`DEADLINE`, counted from the start of the
 //! connection) as well as a limit on each read, so a server that sends a byte at a time cannot
 //! hold it open. It sends nothing but a GET for the path; it follows no redirect and runs no
-//! script.
+//! script. `probe` is the same GET without keeping anything: it reads the reply head only and
+//! reports the status, the content type and the `Location`, whatever the status. Either command can
+//! be limited to loopback (`Scope::Loopback`), a narrower check than the private network.
 
 use crate::pack::is_file_name;
 use std::io::{ErrorKind, Read, Write};
@@ -26,6 +28,34 @@ pub const MAX_BYTES: usize = 8 * 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(10);
 /// Longest a whole capture may take, from the start of the connection to the last byte read.
 pub const DEADLINE: Duration = Duration::from_mins(1);
+
+/// Which addresses a connection may go to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    /// Loopback, 10/8, 172.16/12 and 192.168/16 (the default).
+    Private,
+    /// Loopback only: 127/8 and `::1`.
+    Loopback,
+}
+
+impl Scope {
+    #[must_use]
+    fn allows(self, ip: IpAddr) -> bool {
+        match self {
+            Scope::Private => is_local(ip),
+            Scope::Loopback => ip.is_loopback(),
+        }
+    }
+
+    fn refusal(self) -> &'static str {
+        match self {
+            Scope::Private => {
+                "that address is not on this machine or its private network; nothing was sent"
+            }
+            Scope::Loopback => "that address is not loopback (127/8 or ::1); nothing was sent",
+        }
+    }
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Url {
@@ -107,6 +137,50 @@ struct Reply {
     body: Vec<u8>,
 }
 
+/// The header lines of a reply, read.
+struct Head {
+    status: u16,
+    content_type: String,
+    location: Option<String>,
+    chunked: bool,
+    announced: Option<usize>,
+}
+
+/// Read a reply head (everything before the blank line).
+fn parse_head(head: &str) -> Result<Head, String> {
+    let mut lines = head.lines();
+    let status = lines
+        .next()
+        .and_then(|l| l.split_whitespace().nth(1))
+        .and_then(|s| s.parse::<u16>().ok())
+        .ok_or("the status line is not understood")?;
+    let mut h = Head {
+        status,
+        content_type: String::new(),
+        location: None,
+        chunked: false,
+        announced: None,
+    };
+    for l in lines {
+        let lower = l.to_ascii_lowercase();
+        if let Some(v) = lower.strip_prefix("content-type:") {
+            h.content_type = v.trim().to_string();
+        } else if let Some(v) = lower.strip_prefix("content-length:") {
+            h.announced = Some(
+                v.trim()
+                    .parse::<usize>()
+                    .map_err(|_| "the Content-Length is not a number")?,
+            );
+        } else if lower.starts_with("transfer-encoding:") && lower.contains("chunked") {
+            h.chunked = true;
+        } else if lower.starts_with("location:") {
+            // the address keeps its case; only the field name was matched without it
+            h.location = l.get("location:".len()..).map(|v| v.trim().to_string());
+        }
+    }
+    Ok(h)
+}
+
 /// Split a raw response into its status, content type, announced length and body.
 fn split_response(raw: &[u8]) -> Result<Reply, String> {
     let end = raw
@@ -115,37 +189,17 @@ fn split_response(raw: &[u8]) -> Result<Reply, String> {
         .ok_or("the reply has no header end")?;
     let head = String::from_utf8_lossy(raw.get(..end).unwrap_or_default()).into_owned();
     let body = raw.get(end + 4..).unwrap_or_default();
-    let mut lines = head.lines();
-    let status = lines
-        .next()
-        .and_then(|l| l.split_whitespace().nth(1))
-        .and_then(|s| s.parse::<u16>().ok())
-        .ok_or("the status line is not understood")?;
-    let (mut ctype, mut chunked, mut announced) = (String::new(), false, None);
-    for l in lines {
-        let lower = l.to_ascii_lowercase();
-        if let Some(v) = lower.strip_prefix("content-type:") {
-            ctype = v.trim().to_string();
-        } else if let Some(v) = lower.strip_prefix("content-length:") {
-            announced = Some(
-                v.trim()
-                    .parse::<usize>()
-                    .map_err(|_| "the Content-Length is not a number")?,
-            );
-        } else if lower.starts_with("transfer-encoding:") && lower.contains("chunked") {
-            chunked = true;
-        }
-    }
-    let body = if chunked {
+    let h = parse_head(&head)?;
+    let body = if h.chunked {
         decode_chunked(body)?
     } else {
         body.to_vec()
     };
     Ok(Reply {
-        status,
-        content_type: ctype,
+        status: h.status,
+        content_type: h.content_type,
         // a chunked body carries its own end marker; the length header does not apply to it
-        announced: if chunked { None } else { announced },
+        announced: if h.chunked { None } else { h.announced },
         body,
     })
 }
@@ -162,20 +216,26 @@ fn time_left(started: Instant, total: Duration) -> Result<Duration, String> {
     Ok(left.min(TIMEOUT))
 }
 
-/// Connect to the first local address `url` names and send the GET.
-fn open(url: &str, started: Instant, total: Duration) -> Result<TcpStream, String> {
+/// Connect to the first address `url` names that `scope` allows and send the GET.
+fn open(
+    url: &str,
+    started: Instant,
+    total: Duration,
+    scope: Scope,
+    accept: &str,
+) -> Result<TcpStream, String> {
     let u = parse_url(url)?;
     let addr = (u.host.as_str(), u.port)
         .to_socket_addrs()
         .map_err(|e| format!("{}: {e}", u.host))?
-        .find(|a| is_local(a.ip()))
-        .ok_or("that address is not on this machine or its private network; nothing was sent")?;
+        .find(|a| scope.allows(a.ip()))
+        .ok_or(scope.refusal())?;
     let mut s = TcpStream::connect_timeout(&addr, time_left(started, total)?)
         .map_err(|e| format!("{addr}: {e}"))?;
     s.set_write_timeout(Some(time_left(started, total)?))
         .map_err(|e| e.to_string())?;
     let req = format!(
-        "GET {} HTTP/1.1\r\nHost: {}\r\nAccept: text/html\r\nConnection: close\r\n\r\n",
+        "GET {} HTTP/1.1\r\nHost: {}\r\nAccept: {accept}\r\nConnection: close\r\n\r\n",
         u.path, u.host
     );
     s.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
@@ -216,8 +276,16 @@ pub fn fetch(url: &str) -> Result<String, String> {
 /// # Errors
 /// As `fetch`; a fetch not finished within `total` fails with a `timed out` message.
 pub fn fetch_within(url: &str, total: Duration) -> Result<String, String> {
+    fetch_scoped(url, total, Scope::Private)
+}
+
+/// As `fetch_within`, with the addresses limited to `scope`.
+///
+/// # Errors
+/// As `fetch`; an address `scope` does not allow fails before anything is sent.
+pub fn fetch_scoped(url: &str, total: Duration, scope: Scope) -> Result<String, String> {
     let started = Instant::now();
-    let mut s = open(url, started, total)?;
+    let mut s = open(url, started, total, scope, "text/html")?;
     let raw = read_reply(&mut s, started, total)?;
     if raw.len() > MAX_BYTES {
         return Err("the page is larger than the limit".into());
@@ -246,6 +314,69 @@ pub fn fetch_within(url: &str, total: Duration) -> Result<String, String> {
         body.truncate(n);
     }
     String::from_utf8(body).map_err(|_| "the page is not UTF-8".into())
+}
+
+/// Longest a probe may take, from the start of the connection to the end of the reply head.
+pub const PROBE_DEADLINE: Duration = Duration::from_secs(15);
+/// Largest reply head read; a longer one is refused.
+const MAX_HEAD: usize = 64 * 1024;
+
+/// What a route answered: the status line, content type and `Location` of its reply.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Probed {
+    pub status: u16,
+    /// Empty when the reply has no `Content-Type`.
+    pub content_type: String,
+    pub location: Option<String>,
+}
+
+/// Read bytes until the blank line that ends a reply head (or the limit, or time, runs out).
+fn read_head(s: &mut TcpStream, started: Instant, total: Duration) -> Result<String, String> {
+    let (mut raw, mut buf) = (Vec::new(), [0u8; 4096]);
+    loop {
+        if let Some(end) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+            return Ok(String::from_utf8_lossy(raw.get(..end).unwrap_or_default()).into_owned());
+        }
+        if raw.len() > MAX_HEAD {
+            return Err("the reply head is longer than the limit".into());
+        }
+        s.set_read_timeout(Some(time_left(started, total)?))
+            .map_err(|e| e.to_string())?;
+        match s.read(&mut buf) {
+            Ok(0) => return Err("the reply ended before its head did".into()),
+            Ok(n) => raw.extend_from_slice(buf.get(..n).unwrap_or_default()),
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {
+                return Err("timed out: the server stopped sending".into());
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+}
+
+/// Send one GET to `url` and report what came back, whatever the status. Nothing is followed,
+/// kept or written; the body is never read.
+///
+/// # Errors
+/// The address is not allowed by `scope`, the connection fails or times out within `total`, or
+/// the reply head is not understood.
+pub fn probe_within(url: &str, total: Duration, scope: Scope) -> Result<Probed, String> {
+    let started = Instant::now();
+    let mut s = open(url, started, total, scope, "*/*")?;
+    let h = parse_head(&read_head(&mut s, started, total)?)?;
+    Ok(Probed {
+        status: h.status,
+        content_type: h.content_type,
+        location: h.location,
+    })
+}
+
+/// As `probe_within`, within `PROBE_DEADLINE`.
+///
+/// # Errors
+/// As `probe_within`.
+pub fn probe(url: &str, scope: Scope) -> Result<Probed, String> {
+    probe_within(url, PROBE_DEADLINE, scope)
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -318,6 +449,20 @@ pub fn capture_within(
     into: &Path,
     total: Duration,
 ) -> Result<Captured, String> {
+    capture_scoped(url, name, into, total, Scope::Private)
+}
+
+/// As `capture_within`, with the addresses limited to `scope`.
+///
+/// # Errors
+/// As `capture`.
+pub fn capture_scoped(
+    url: &str,
+    name: &str,
+    into: &Path,
+    total: Duration,
+    scope: Scope,
+) -> Result<Captured, String> {
     let ok = !name.is_empty()
         && name.len() <= 48
         && name
@@ -326,7 +471,7 @@ pub fn capture_within(
     if !ok || !is_file_name(name) {
         return Err("--name must be lower-case letters, digits and hyphens".into());
     }
-    let page = fetch_within(url, total)?;
+    let page = fetch_scoped(url, total, scope)?;
     std::fs::create_dir_all(into).map_err(|e| format!("{}: {e}", into.display()))?;
     let root = Root::new(into).map_err(|e| e.to_string())?;
     let file = format!("{name}.html");
@@ -409,6 +554,86 @@ mod tests {
         let port = serve_once(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\nx".to_vec());
         let again = capture(&format!("http://127.0.0.1:{port}/"), "home", &d.join("fx"));
         assert!(again.unwrap_err().contains("never overwrites"));
+    }
+
+    #[test]
+    fn a_probe_reports_status_type_and_location_for_any_status_and_follows_nothing() {
+        let r = b"HTTP/1.1 301 Moved Permanently\r\nLocation: /New/Path?A=b\r\nContent-Type: text/plain\r\nContent-Length: 4000\r\n\r\nmoved".to_vec();
+        let port = serve_once(r);
+        let p = probe(&format!("http://127.0.0.1:{port}/old"), Scope::Loopback).unwrap();
+        assert_eq!(
+            p,
+            Probed {
+                status: 301,
+                content_type: "text/plain".into(),
+                location: Some("/New/Path?A=b".into())
+            }
+        );
+        let port =
+            serve_once(b"HTTP/1.1 404 Not Found\r\nContent-Type: text/html\r\n\r\n".to_vec());
+        let p = probe(&format!("http://127.0.0.1:{port}/"), Scope::Private).unwrap();
+        assert_eq!((p.status, p.location), (404, None));
+        // a reply that ends before its head does is an error, not a guess
+        let port = serve_once(b"HTTP/1.1 200 OK\r\nContent-Ty".to_vec());
+        assert!(probe(&format!("http://127.0.0.1:{port}/"), Scope::Private)
+            .unwrap_err()
+            .contains("before its head"));
+    }
+
+    #[test]
+    fn a_probe_sends_only_a_get_and_loopback_scope_refuses_a_private_address_unsent() {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let h = std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            let mut buf = [0u8; 2048];
+            let n = s.read(&mut buf).unwrap();
+            let _ = s.write_all(b"HTTP/1.1 204 No Content\r\n\r\n");
+            String::from_utf8_lossy(&buf[..n]).into_owned()
+        });
+        probe(&format!("http://127.0.0.1:{port}/a/b"), Scope::Loopback).unwrap();
+        let sent = h.join().unwrap();
+        assert!(sent.starts_with("GET /a/b HTTP/1.1\r\n"), "{sent}");
+        assert_eq!(sent.matches("\r\n").count(), 5, "{sent}");
+        // 10.0.0.1 is private, so Private would try it (and nothing listens); Loopback must
+        // refuse before any connection
+        let e = probe("http://10.0.0.1:9/", Scope::Loopback).unwrap_err();
+        assert!(
+            e.contains("not loopback") && e.contains("nothing was sent"),
+            "{e}"
+        );
+        let e = fetch_scoped("http://192.168.1.1/", DEADLINE, Scope::Loopback).unwrap_err();
+        assert!(e.contains("not loopback"), "{e}");
+        let d = scratch();
+        let e =
+            capture_scoped("http://172.16.0.1/", "x", &d, DEADLINE, Scope::Loopback).unwrap_err();
+        assert!(e.contains("not loopback") && !d.join("x.html").exists());
+        assert!(probe("http://8.8.8.8/", Scope::Private)
+            .unwrap_err()
+            .contains("not on this machine"));
+    }
+
+    #[test]
+    fn a_probe_has_its_own_overall_limit() {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let h = std::thread::spawn(move || {
+            let (mut s, _) = l.accept().unwrap();
+            for b in b"HTTP/1.1 200 OK\r\nX: ".iter().cycle().take(40) {
+                if s.write_all(&[*b]).is_err() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(40));
+            }
+        });
+        let e = probe_within(
+            &format!("http://127.0.0.1:{port}/"),
+            Duration::from_millis(300),
+            Scope::Loopback,
+        )
+        .unwrap_err();
+        assert!(e.contains("timed out"), "{e}");
+        h.join().unwrap();
     }
 
     #[test]

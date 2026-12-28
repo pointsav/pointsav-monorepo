@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
 //! Command line: `pin`, `pins`, `diff`. Writes only inside the folder `pin` is given.
 
-use crate::capture::capture;
+use crate::capture::{capture_scoped, probe, Scope, DEADLINE};
 use crate::diff::diff;
 use crate::pack::{embedded_sealed, from_dir_sealed, Pack, Seal};
 use crate::pin::pin;
@@ -11,23 +11,24 @@ use crate::prov::SiteSeal;
 use crate::release::record;
 use crate::render::render;
 use crate::site::{self, InitArgs, Sign};
-use crate::tokens::check_with;
+use crate::tokens::check_excluding;
 use std::fmt::Write as _;
 use std::path::Path;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: tool-website-core <pin|pins|diff|capture|render|release|site|tokens> [options]
+const USAGE: &str = "usage: tool-website-core <pin|pins|diff|capture|probe|render|release|site|tokens> [options]
   pin  --into DIR [--pack wiki | --from PACKDIR]  copy a pack into a site's folder and write PROVENANCE (with the pack's sha256); a file the site has edited is reported and never overwritten
   pins DIR [DIR...] [--pack wiki | --from PACKDIR] [--names]  which sites are behind the core's release and how many files are forked, and how many notes have a sha256 that is verified, wrong, absent or not checkable; counts only unless --names; exit 1 if any site is not current
   diff DIR DIR  compare two folders byte for byte; exit 1 if they differ
-  capture URL --name NAME --into DIR  keep one page of a running site as a fixture (http only; this machine or its private network only; never overwrites)
+  capture URL --name NAME --into DIR [--loopback]  keep one page of a running site as a fixture (http only; this machine or its private network only, or loopback only with --loopback; never overwrites)
+  probe URL [URL...] [--loopback]  one GET each, nothing kept and no redirect followed: print status, content type and Location, tab-separated, for any status; http only; this machine or its private network only, or loopback only with --loopback; exit 1 if any address gave no reply
   render --fixtures DIR --shell DIR --out DIR  put the site's pinned shell on the captured pages and write a new numbered folder OUT/rN to open in a browser; an old run is never touched
   release --base PACKDIR (--pack wiki | --from PACKDIR) --registers DIR --decision HEX --date YYYY-MM-DD  record the step from the earlier release to this one: one change row for each file added, replaced or deleted (changes.csv) and one version row (releases.csv); refuses a release that skips, forks or is already recorded
   site init --site DIR --pack NAME --release rN [--pack-sha256 HEX] [--token-release rN] [--tenant NAME] --date YYYY-MM-DD  start a site folder: site.lock and an empty index.csv (proposal, not ruled)
   site cut --site DIR --from DIR --decision HEX --initials XX --date YYYY-MM-DD  copy a candidate into the next releases/rN/ with a MANIFEST and one index.csv row per file
   site current --site DIR --release rN --decision HEX --initials XX --date YYYY-MM-DD  write the one-line current file; history stays in new index.csv rows
   site check --site DIR [--names]  read only: every release file has a row and a matching SHA-256; exit 1 on any failure
-  tokens check --css DIR [--tokens FILE] [--names]  read every .css file under DIR and count the colours and lengths written out where a token (a custom property in FILE, default DIR/tokens.css) already defines the value, and the var(--x) with no definition; counts only unless --names; exit 1 if any literal equals a token or any var() is broken
+  tokens check --css DIR [--tokens FILE] [--exclude FILE]... [--names]  read every .css file under DIR and count the colours and lengths written out where a token (a custom property in FILE, default DIR/tokens.css) already defines the value, and the var(--x) with no definition; counts only unless --names; each --exclude names one .css file under DIR (path as the findings print it) not to read, and a name that matches no file is an error; exit 1 if any literal equals a token or any var() is broken
   --pack NAME uses a built-in pack (wiki); --from PACKDIR uses a folder with a RELEASE file (to iterate without a rebuild)";
 
 #[derive(Default)]
@@ -48,6 +49,8 @@ struct Args {
     date: Option<String>,
     css: Option<String>,
     tokens: Option<String>,
+    exclude: Vec<String>,
+    loopback: bool,
     site: Option<String>,
     initials: Option<String>,
     release: Option<String>,
@@ -76,6 +79,8 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--date" => a.date = Some(value("--date")?),
             "--css" => a.css = Some(value("--css")?),
             "--tokens" => a.tokens = Some(value("--tokens")?),
+            "--exclude" => a.exclude.push(value("--exclude")?),
+            "--loopback" => a.loopback = true,
             "--site" => a.site = Some(value("--site")?),
             "--initials" => a.initials = Some(value("--initials")?),
             "--release" => a.release = Some(value("--release")?),
@@ -194,13 +199,64 @@ fn do_diff(a: &Args) -> Result<String, String> {
     }
 }
 
+fn scope_of(a: &Args) -> Scope {
+    if a.loopback {
+        Scope::Loopback
+    } else {
+        Scope::Private
+    }
+}
+
+/// One tab-separated line for each address: status, content type, `Location`, address. A field
+/// with nothing in it is `-`; a control character in a header value is shown as `?`. An address
+/// that gives no reply is `-`, `-`, `-`, the address and the reason, and the exit code is 1.
+fn do_probe(a: &Args) -> Result<String, String> {
+    if a.rest.is_empty() {
+        return Err("probe needs at least one address".into());
+    }
+    let show = |t: &str| {
+        let t: String = t
+            .chars()
+            .map(|c| if c.is_control() { '?' } else { c })
+            .take(1024)
+            .collect();
+        if t.is_empty() {
+            "-".to_string()
+        } else {
+            t
+        }
+    };
+    let mut failed = 0usize;
+    for url in &a.rest {
+        match probe(url, scope_of(a)) {
+            Ok(p) => println!(
+                "{}\t{}\t{}\t{url}",
+                p.status,
+                show(&p.content_type),
+                show(p.location.as_deref().unwrap_or(""))
+            ),
+            Err(e) => {
+                failed += 1;
+                println!("-\t-\t-\t{url}\t{}", show(&e));
+            }
+        }
+    }
+    if failed > 0 {
+        return Err(format!(
+            "{failed} of {} addresses gave no reply",
+            a.rest.len()
+        ));
+    }
+    Ok(String::new())
+}
+
 fn do_capture(a: &Args) -> Result<String, String> {
     let [url] = a.rest.as_slice() else {
         return Err("capture needs one address".into());
     };
     let name = a.name.as_deref().ok_or("capture needs --name NAME")?;
     let into = a.into.as_deref().ok_or("capture needs --into DIR")?;
-    let c = capture(url, name, Path::new(into))?;
+    let c = capture_scoped(url, name, Path::new(into), DEADLINE, scope_of(a))?;
     Ok(format!(
         "captured {into}/{}: {} bytes, hash {}\n",
         c.file, c.bytes, c.hash
@@ -258,7 +314,12 @@ fn do_release(a: &Args) -> Result<String, String> {
 
 fn do_tokens(a: &Args) -> Result<String, String> {
     let css = a.css.as_deref().ok_or("tokens check needs --css DIR")?;
-    let r = check_with(Path::new(css), a.tokens.as_deref().map(Path::new), a.names)?;
+    let r = check_excluding(
+        Path::new(css),
+        a.tokens.as_deref().map(Path::new),
+        a.names,
+        &a.exclude,
+    )?;
     let text = r.text(a.names);
     if r.clean() {
         Ok(text)
@@ -372,7 +433,7 @@ pub fn run(args: &[String]) -> ExitCode {
     let a = match parse(args) {
         Ok(a)
             if [
-                "pin", "pins", "diff", "capture", "render", "release", "site", "tokens",
+                "pin", "pins", "diff", "capture", "probe", "render", "release", "site", "tokens",
             ]
             .contains(&a.cmd.as_str()) =>
         {
@@ -382,12 +443,15 @@ pub fn run(args: &[String]) -> ExitCode {
         Err(e) => return usage(&e),
     };
     if a.cmd == "tokens" && !(a.rest == ["check"] && a.css.is_some()) {
-        return usage("tokens needs: check --css DIR [--tokens FILE] [--names]");
+        return usage(
+            "tokens needs: check --css DIR [--tokens FILE] [--exclude FILE]... [--names]",
+        );
     }
     let res = match a.cmd.as_str() {
         "pin" => do_pin(&a),
         "pins" => do_pins(&a),
         "capture" => do_capture(&a),
+        "probe" => do_probe(&a),
         "render" => do_render(&a),
         "release" => do_release(&a),
         "site" => do_site(&a),
