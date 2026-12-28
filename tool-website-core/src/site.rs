@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
-//! `site`: a site's own folder and the releases cut from it. A proposal, not yet ruled.
+//! `site`: a site's own folder and the releases cut from it. Layout version 1, ruled by the operator 2026-12-28 (four entries only).
 //!
 //! ```text
 //! websites/<site>/
-//!   site.lock        key: value lines: site, pack, pack_release, [pack_sha256], [token_release], [tenant], created
+//!   site.lock        key: value lines: site, pack, pack_release, [pack_sha256], [token_release], [tenant], created, index_format
 //!   index.csv        append-only: one row for each file of each release, and one for each change of `current`
 //!   releases/rN/     create-only: the files of one release and a MANIFEST (sha256  size  name)
 //!   current          one line naming the release now served (a file, not a link)
@@ -37,13 +37,25 @@ pub const MANIFEST: &str = "MANIFEST";
 pub const CURRENT: &str = "current";
 const RELEASES: &str = "releases";
 /// The second column is `version` because the shared register reader requires it; it holds `rN`.
-const HEADER: &str = "row_id,version,kind,name,sha256,size,status,decision_ref,initials,date";
+const HEADER: &str =
+    "row_id,version,kind,name,sha256,size,status,decision_ref,initials,date,prepared_by";
+/// The index format written by `init` and named in `site.lock` as `index_format`. Format 2 adds the
+/// `prepared_by` column at the end of each row; an index of format 1 (ten columns) is refused, not migrated.
+pub const INDEX_FORMAT: u32 = 2;
+/// The reserved token for a file a model prepared. It is never a person's initials (decision O3).
+pub const MODEL_PREPARED: &str = "MDL";
 const DEPTH: usize = 8;
 
-/// 2 or 3 capital letters.
+/// 2 or 3 capital letters, and not the reserved token `MDL`, which marks a model's work and is never a person.
 #[must_use]
 pub fn is_initials(s: &str) -> bool {
-    (2..=3).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_uppercase())
+    (2..=3).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_uppercase()) && s != MODEL_PREPARED
+}
+
+/// Who prepared a file: `MDL` (a model) or the preparing person's initials.
+#[must_use]
+pub fn is_prepared_by(s: &str) -> bool {
+    s == MODEL_PREPARED || is_initials(s)
 }
 
 fn is_sha256(s: &str) -> bool {
@@ -73,6 +85,8 @@ pub struct Sign<'a> {
     pub decision: &'a str,
     pub initials: &'a str,
     pub date: &'a str,
+    /// Who prepared the files of a cut: `MDL` or initials. Empty for `current`, which prepares nothing.
+    pub prepared_by: &'a str,
 }
 
 impl Sign<'_> {
@@ -81,12 +95,33 @@ impl Sign<'_> {
             return Err("--decision must be 12 to 24 lower-case hex characters".into());
         }
         if !is_initials(self.initials) {
-            return Err("--initials must be 2 or 3 capital letters".into());
+            return Err(
+                "--initials must be 2 or 3 capital letters, and MDL is reserved for a model".into(),
+            );
         }
         if !is_date(self.date) {
             return Err("--date must be YYYY-MM-DD".into());
         }
         Ok(())
+    }
+
+    /// A cut also names who prepared the files.
+    fn check_cut(&self) -> Result<(), String> {
+        self.check()?;
+        if !is_prepared_by(self.prepared_by) {
+            return Err("--prepared-by must be MDL (a model) or 2 or 3 capital letters".into());
+        }
+        Ok(())
+    }
+
+    /// A switch prepares nothing, so it names no preparer.
+    fn check_switch(&self) -> Result<(), String> {
+        self.check()?;
+        if self.prepared_by.is_empty() {
+            Ok(())
+        } else {
+            Err("site current takes no --prepared-by".into())
+        }
     }
 }
 
@@ -142,6 +177,7 @@ struct Row {
     decision: String,
     initials: String,
     date: String,
+    prepared_by: String,
 }
 
 impl Row {
@@ -157,6 +193,7 @@ impl Row {
             self.decision.clone(),
             self.initials.clone(),
             self.date.clone(),
+            self.prepared_by.clone(),
         ]
         .join(",")
     }
@@ -185,7 +222,7 @@ fn read_index(site: &Path) -> Result<Vec<Row>, String> {
     csv::check_first_is_header(&rows).map_err(at)?;
     csv::check_header(&path, HEADER)?;
     let body = rows.get(1..).unwrap_or_default();
-    csv::check_widths(body, "10", |n| n == 10).map_err(at)?;
+    csv::check_widths(body, "11", |n| n == 11).map_err(at)?;
     let mut out = Vec::new();
     for (line, r) in body {
         let c = |i: usize| r.get(i).cloned().unwrap_or_default();
@@ -203,6 +240,7 @@ fn read_index(site: &Path) -> Result<Vec<Row>, String> {
             decision: c(7),
             initials: c(8),
             date: c(9),
+            prepared_by: c(10),
         });
     }
     Ok(out)
@@ -285,6 +323,7 @@ fn lock_text(name: &str, a: &InitArgs) -> String {
         }
     }
     let _ = writeln!(text, "created: {}", a.date);
+    let _ = writeln!(text, "index_format: {INDEX_FORMAT}");
     text
 }
 
@@ -406,7 +445,7 @@ fn write_release(dir: &Path, items: &[Item], manifest: &str) -> Result<(), Strin
 /// The decision, initials or date is malformed, the site is not started, the candidate is empty or
 /// holds a name that is not plain, or something cannot be written; then nothing is left behind.
 pub fn cut(site: &Path, from: &Path, sign: &Sign<'_>) -> Result<Cut, String> {
-    sign.check()?;
+    sign.check_cut()?;
     require_site(site)?;
     let rows = read_index(site)?;
     let items = read_candidate(from)?;
@@ -459,6 +498,7 @@ fn cut_rows_text(
             decision: sign.decision.into(),
             initials: sign.initials.into(),
             date: sign.date.into(),
+            prepared_by: sign.prepared_by.into(),
         };
         text.push_str(&row.line());
         text.push('\n');
@@ -636,6 +676,7 @@ pub fn check(site: &Path) -> Result<Report, String> {
         not_version: odd.iter().map(|o| format!("releases/{o}")).collect(),
         ..Report::default()
     };
+    check_lock_format(site, &mut rep);
     let mut ids = std::collections::BTreeSet::new();
     for r in &rows {
         if !ids.insert(r.id) {
@@ -678,13 +719,24 @@ pub fn check(site: &Path) -> Result<Report, String> {
     Ok(rep)
 }
 
+/// Report a `site.lock` that does not name the index format this tool writes.
+fn check_lock_format(site: &Path, rep: &mut Report) {
+    let lock = site_path(site, LOCK);
+    let want = format!("index_format: {INDEX_FORMAT}");
+    match std::fs::read_to_string(&lock) {
+        Ok(t) if t.lines().any(|l| l == want) => {}
+        Ok(_) => rep.other.push(format!("{LOCK} does not say {want}")),
+        Err(e) => rep.other.push(format!("{}: {e}", lock.display())),
+    }
+}
+
 /// Name `release` as the one now served: write the one-line `current` file and add index rows.
 ///
 /// # Errors
 /// The decision, initials or date is malformed, the release does not exist, its files no longer
 /// match its MANIFEST and rows, it is already current, or something cannot be written.
 pub fn set_current(site: &Path, release: &str, sign: &Sign<'_>) -> Result<Switched, String> {
-    sign.check()?;
+    sign.check_switch()?;
     require_site(site)?;
     if canonical_release(release).is_none() {
         return Err("--release must be r and a number, written as r1, r2, ...".into());
@@ -756,6 +808,7 @@ fn switch_rows_text(
             decision: sign.decision.into(),
             initials: sign.initials.into(),
             date: sign.date.into(),
+            prepared_by: String::new(),
         };
         text.push_str(&row.line());
         text.push('\n');
@@ -779,6 +832,12 @@ mod tests {
         decision: D,
         initials: "AB",
         date: DATE,
+        prepared_by: "MDL",
+    };
+    /// A switch of `current` prepares nothing.
+    const SWITCH: Sign<'static> = Sign {
+        prepared_by: "",
+        ..SIGN
     };
 
     fn args() -> InitArgs {
@@ -827,7 +886,8 @@ mod tests {
                 "pack_sha256",
                 "token_release",
                 "tenant",
-                "created"
+                "created",
+                "index_format"
             ]
         );
         assert!(lock.starts_with("site: demo\npack: wiki\npack_release: r1\n"));
@@ -839,7 +899,7 @@ mod tests {
                 .unwrap()
                 .lines()
                 .count(),
-            4
+            5
         );
     }
 
@@ -910,7 +970,7 @@ mod tests {
         assert_eq!(rows.len(), 3);
         assert!(
             rows[1].starts_with("1,r1,file,a.html,")
-                && rows[1].ends_with(&format!(",live,{D},AB,{DATE}"))
+                && rows[1].ends_with(&format!(",live,{D},AB,{DATE},MDL"))
         );
         assert!(rows[2].starts_with("2,r1,file,sub/b.css,"));
         assert!(check(&site).unwrap().is_clean());
@@ -966,6 +1026,7 @@ mod tests {
             decision,
             initials,
             date,
+            prepared_by: "MDL",
         };
         assert!(cut(&site, &good, &bad_sign("xyz", "AB", DATE))
             .unwrap_err()
@@ -1010,7 +1071,7 @@ mod tests {
         let c = candidate(&[("a.html", "x")]);
         assert!(cut(&d, &c, &SIGN).unwrap_err().contains("not a site"));
         assert!(check(&d).unwrap_err().contains("not a site"));
-        assert!(set_current(&d, "r1", &SIGN)
+        assert!(set_current(&d, "r1", &SWITCH)
             .unwrap_err()
             .contains("not a site"));
     }
@@ -1067,7 +1128,7 @@ mod tests {
         let site = new_site();
         cut(&site, &candidate(&[("a.html", "1\n")]), &SIGN).unwrap();
         cut(&site, &candidate(&[("a.html", "2\n")]), &SIGN).unwrap();
-        let s = set_current(&site, "r1", &SIGN).unwrap();
+        let s = set_current(&site, "r1", &SWITCH).unwrap();
         assert_eq!(
             s,
             Switched {
@@ -1077,7 +1138,7 @@ mod tests {
         );
         assert_eq!(std::fs::read_to_string(site.join(CURRENT)).unwrap(), "r1\n");
         let before = index_text(&site);
-        let s = set_current(&site, "r2", &SIGN).unwrap();
+        let s = set_current(&site, "r2", &SWITCH).unwrap();
         assert_eq!(s.previous.as_deref(), Some("r1"));
         assert_eq!(std::fs::read_to_string(site.join(CURRENT)).unwrap(), "r2\n");
         let now = index_text(&site);
@@ -1088,7 +1149,7 @@ mod tests {
         assert!(tail[1].starts_with("5,r2,current,,,,current,"));
         let rep = check(&site).unwrap();
         assert!(rep.is_clean() && rep.current.as_deref() == Some("r2"));
-        assert!(set_current(&site, "r2", &SIGN)
+        assert!(set_current(&site, "r2", &SWITCH)
             .unwrap_err()
             .contains("already current"));
     }
@@ -1098,28 +1159,28 @@ mod tests {
         let site = new_site();
         cut(&site, &candidate(&[("a.html", "1\n")]), &SIGN).unwrap();
         let before = index_text(&site);
-        assert!(set_current(&site, "r9", &SIGN)
+        assert!(set_current(&site, "r9", &SWITCH)
             .unwrap_err()
             .contains("does not exist"));
-        assert!(set_current(&site, "r01", &SIGN).is_err());
-        assert!(set_current(&site, "../r1", &SIGN).is_err());
+        assert!(set_current(&site, "r01", &SWITCH).is_err());
+        assert!(set_current(&site, "../r1", &SWITCH).is_err());
         let bad = Sign {
             decision: "zz",
-            ..SIGN
+            ..SWITCH
         };
         assert!(set_current(&site, "r1", &bad).is_err());
         let bad = Sign {
             initials: "x",
-            ..SIGN
+            ..SWITCH
         };
         assert!(set_current(&site, "r1", &bad).is_err());
         std::fs::write(site.join("releases/r1/a.html"), "edited\n").unwrap();
-        assert!(set_current(&site, "r1", &SIGN)
+        assert!(set_current(&site, "r1", &SWITCH)
             .unwrap_err()
             .contains("1 changed"));
         std::fs::write(site.join("releases/r1/a.html"), "1\n").unwrap();
         std::fs::write(site.join("releases/r1/extra"), "x").unwrap();
-        assert!(set_current(&site, "r1", &SIGN)
+        assert!(set_current(&site, "r1", &SWITCH)
             .unwrap_err()
             .contains("not a version"));
         assert!(!site.join(CURRENT).exists());
@@ -1130,7 +1191,7 @@ mod tests {
     fn check_finds_a_current_that_disagrees_with_the_index_or_names_nothing() {
         let site = new_site();
         cut(&site, &candidate(&[("a.html", "1\n")]), &SIGN).unwrap();
-        set_current(&site, "r1", &SIGN).unwrap();
+        set_current(&site, "r1", &SWITCH).unwrap();
         std::fs::write(site.join(CURRENT), "r7\n").unwrap();
         assert_eq!(check(&site).unwrap().other.len(), 2);
         std::fs::write(site.join(CURRENT), "r1\nr2\n").unwrap();
@@ -1179,16 +1240,82 @@ mod tests {
         assert_eq!(cut(&site, &c, &SIGN).unwrap().release, "r1");
         mode(&site.join(INDEX), 0o444);
         let before = index_text(&site);
-        assert!(set_current(&site, "r1", &SIGN).is_err());
+        assert!(set_current(&site, "r1", &SWITCH).is_err());
         assert!(!site.join(CURRENT).exists());
         mode(&site.join(INDEX), 0o644);
         assert_eq!(index_text(&site), before);
         mode(&site, 0o555);
-        let r = set_current(&site, "r1", &SIGN);
+        let r = set_current(&site, "r1", &SWITCH);
         mode(&site, 0o755);
         assert!(r.is_err());
         assert_eq!(index_text(&site), before);
         assert!(!site.join(CURRENT).exists());
+    }
+
+    #[test]
+    fn mdl_is_never_a_persons_initials_but_is_a_preparer() {
+        assert!(!is_initials("MDL"));
+        assert!(is_prepared_by("MDL") && is_prepared_by("AB") && is_prepared_by("ABC"));
+        assert!(!is_prepared_by("mdl") && !is_prepared_by("") && !is_prepared_by("A"));
+        let site = new_site();
+        let good = candidate(&[("a.html", "x\n")]);
+        let as_person = Sign {
+            initials: "MDL",
+            ..SIGN
+        };
+        assert!(cut(&site, &good, &as_person)
+            .unwrap_err()
+            .contains("reserved"));
+        assert!(!site.join("releases").exists());
+    }
+
+    #[test]
+    fn a_cut_names_who_prepared_it_and_a_switch_names_nobody() {
+        let site = new_site();
+        let none = Sign {
+            prepared_by: "",
+            ..SIGN
+        };
+        assert!(cut(&site, &candidate(&[("a.html", "x\n")]), &none)
+            .unwrap_err()
+            .contains("prepared-by"));
+        let by_person = Sign {
+            prepared_by: "CD",
+            ..SIGN
+        };
+        cut(&site, &candidate(&[("a.html", "x\n")]), &by_person).unwrap();
+        cut(&site, &candidate(&[("a.html", "y\n")]), &SIGN).unwrap();
+        set_current(&site, "r1", &SWITCH).unwrap();
+        let text = index_text(&site);
+        let rows: Vec<Vec<&str>> = text
+            .lines()
+            .skip(1)
+            .map(|l| l.split(',').collect())
+            .collect();
+        assert!(rows.iter().all(|r| r.len() == 11));
+        assert_eq!(rows[0][10], "CD");
+        assert_eq!(rows[1][10], "MDL");
+        assert_eq!(rows[2][10], "");
+        assert!(set_current(&site, "r2", &SIGN)
+            .unwrap_err()
+            .contains("no --prepared-by"));
+        assert!(check(&site).unwrap().is_clean());
+    }
+
+    #[test]
+    fn an_index_of_the_old_ten_column_format_is_refused_and_check_wants_the_format_line() {
+        let site = new_site();
+        std::fs::write(
+            site.join(INDEX),
+            "row_id,version,kind,name,sha256,size,status,decision_ref,initials,date\n",
+        )
+        .unwrap();
+        assert!(check(&site).is_err());
+        let site = new_site();
+        let lock = std::fs::read_to_string(site.join(LOCK)).unwrap();
+        std::fs::write(site.join(LOCK), lock.replace("index_format: 2\n", "")).unwrap();
+        let rep = check(&site).unwrap();
+        assert!(!rep.is_clean() && rep.other.iter().any(|o| o.contains("index_format")));
     }
 
     #[test]

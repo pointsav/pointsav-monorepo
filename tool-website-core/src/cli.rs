@@ -24,8 +24,8 @@ const USAGE: &str = "usage: tool-website-core <pin|pins|diff|capture|probe|rende
   probe URL [URL...] [--loopback]  one GET each, nothing kept and no redirect followed: print status, content type and Location, tab-separated, for any status; http only; this machine or its private network only, or loopback only with --loopback; exit 1 if any address gave no reply
   render --fixtures DIR --shell DIR --out DIR  put the site's pinned shell on the captured pages and write a new numbered folder OUT/rN to open in a browser; an old run is never touched
   release --base PACKDIR (--pack wiki | --from PACKDIR) --registers DIR --decision HEX --date YYYY-MM-DD  record the step from the earlier release to this one: one change row for each file added, replaced or deleted (changes.csv) and one version row (releases.csv); refuses a release that skips, forks or is already recorded
-  site init --site DIR --pack NAME --release rN [--pack-sha256 HEX] [--token-release rN] [--tenant NAME] --date YYYY-MM-DD  start a site folder: site.lock and an empty index.csv (proposal, not ruled)
-  site cut --site DIR --from DIR --decision HEX --initials XX --date YYYY-MM-DD  copy a candidate into the next releases/rN/ with a MANIFEST and one index.csv row per file
+  site init --site DIR --pack NAME --release rN [--pack-sha256 HEX] [--token-release rN] [--tenant NAME] --date YYYY-MM-DD  start a site folder: site.lock and an empty index.csv (layout version 1, ruled)
+  site cut --site DIR --from DIR --decision HEX --initials XX --prepared-by MDL|XX --date YYYY-MM-DD  copy a candidate into the next releases/rN/ with a MANIFEST and one index.csv row per file
   site current --site DIR --release rN --decision HEX --initials XX --date YYYY-MM-DD  write the one-line current file; history stays in new index.csv rows
   site check --site DIR [--names]  read only: every release file has a row and a matching SHA-256; exit 1 on any failure
   tokens check --css DIR [--tokens FILE] [--exclude FILE]... [--names]  read every .css file under DIR and count the colours and lengths written out where a token (a custom property in FILE, default DIR/tokens.css) already defines the value, and the var(--x) with no definition; counts only unless --names; each --exclude names one .css file under DIR (path as the findings print it) not to read, and a name that matches no file is an error; exit 1 if any literal equals a token or any var() is broken
@@ -53,6 +53,7 @@ struct Args {
     loopback: bool,
     site: Option<String>,
     initials: Option<String>,
+    prepared_by: Option<String>,
     release: Option<String>,
     tenant: Option<String>,
     token_release: Option<String>,
@@ -83,6 +84,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
             "--loopback" => a.loopback = true,
             "--site" => a.site = Some(value("--site")?),
             "--initials" => a.initials = Some(value("--initials")?),
+            "--prepared-by" => a.prepared_by = Some(value("--prepared-by")?),
             "--release" => a.release = Some(value("--release")?),
             "--tenant" => a.tenant = Some(value("--tenant")?),
             "--token-release" => a.token_release = Some(value("--token-release")?),
@@ -399,10 +401,16 @@ fn site_sign(a: &Args, site: &Path, is_cut: bool) -> Result<String, String> {
     let decision = need(a, a.decision.as_deref(), "--decision HEX")?;
     let initials = need(a, a.initials.as_deref(), "--initials XX")?;
     let date = need(a, a.date.as_deref(), "--date YYYY-MM-DD")?;
+    let prepared_by = if is_cut {
+        need(a, a.prepared_by.as_deref(), "--prepared-by MDL|XX")?
+    } else {
+        a.prepared_by.clone().unwrap_or_default()
+    };
     let sign = Sign {
         decision: &decision,
         initials: &initials,
         date: &date,
+        prepared_by: &prepared_by,
     };
     if is_cut {
         let from = need(a, a.from.as_deref(), "--from DIR")?;

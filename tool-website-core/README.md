@@ -35,22 +35,22 @@ SHA-256 is added beside the FNV hashes, not instead of them. A `RELEASE` may car
 
 After the 2026-12-22 audit: `capture` refuses a page shorter than the `Content-Length` the server announced (a cut-off page is not kept as a whole one). `diff` counts what the walk skips (hidden folders, links, `target`, `node_modules`, `vendor-*`) and says so in its output; a difference inside a skipped folder is not found. A name in `PROVENANCE` must be a plain file name and appear once, or the note is refused. A `render` that fails part-way removes the run folder it made; an earlier run is never touched.
 
-## Site folders and releases (proposal, `src/site.rs`)
+## Site folders and releases (layout version 1, `src/site.rs`)
 
-This layout is a proposal. The operator and Command have not ruled on it. Nothing here is deployed to any server, no command has a default path, and every command takes an explicit `--site DIR`.
+This layout, version 1, was ruled by the operator on 2026-12-28: the folder holds exactly four entries (`site.lock`, `index.csv`, `releases/rN/`, `current`). Nothing here is deployed to any server, no command has a default path, and every command takes an explicit `--site DIR`.
 
 ```
 websites/<site>/
-  site.lock      site, pack, pack_release, [pack_sha256], [token_release], [tenant], created
-  index.csv      append-only: row_id,version,kind,name,sha256,size,status,decision_ref,initials,date
+  site.lock      site, pack, pack_release, [pack_sha256], [token_release], [tenant], created, index_format
+  index.csv      append-only: row_id,version,kind,name,sha256,size,status,decision_ref,initials,date,prepared_by (index format 2, named in site.lock as `index_format: 2`)
   releases/rN/   create-only: the files and a MANIFEST (sha256  size  name)
   current        one line naming a release (a file, not a link)
 ```
 
-`ui-text.csv`, `tokens/`, `shell/`, `PROVENANCE`, `registers/` and `wip/` belong to the same proposal; `pin` and `release` already write `shell/`-style files and the registers, and this module does not touch them.
+`ui-text.csv`, `tokens/`, `shell/`, `PROVENANCE`, `registers/` and `wip/` remain proposals, not part of version 1; `pin` and `release` already write `shell/`-style files and the registers, and this module does not touch them.
 
 - `site init --site DIR --pack NAME --release rN [--pack-sha256 HEX] [--token-release rN] [--tenant NAME] --date YYYY-MM-DD` writes `site.lock` and an `index.csv` with only its header. It refuses a folder that already has `site.lock`. The site's name is the folder's own name.
-- `site cut --site DIR --from DIR --decision HEX --initials XX --date YYYY-MM-DD` copies a candidate (for example a render run) into the next `releases/rN/` (highest number plus one), writes `MANIFEST` with the full SHA-256 and size of each file, and appends one `file` row (status `live`) for each file. It refuses an empty candidate, a hidden file, a name that is not plain (letters, digits, `.`, `_`, `-`), a link, a file named `MANIFEST`, and any folder deeper than one level. The decision is 12 to 24 lower-case hex characters; the initials are 2 or 3 capital letters.
+- `site cut --site DIR --from DIR --decision HEX --initials XX --prepared-by MDL|XX --date YYYY-MM-DD` copies a candidate (for example a render run) into the next `releases/rN/` (highest number plus one), writes `MANIFEST` with the full SHA-256 and size of each file, and appends one `file` row (status `live`) for each file. It refuses an empty candidate, a hidden file, a name that is not plain (letters, digits, `.`, `_`, `-`), a link, a file named `MANIFEST`, and any folder deeper than one level. The decision is 12 to 24 lower-case hex characters; the initials are 2 or 3 capital letters, and `MDL` is reserved and never accepted as a person's initials. `--prepared-by` says who prepared the files: `MDL` for a model, or the preparing person's initials; it is written as the last column of every `file` row. `current` and `superseded` rows leave it empty, and `site current` takes no `--prepared-by`. An `index.csv` of the earlier ten-column format is refused, not migrated, and `site check` reports a `site.lock` that lacks `index_format: 2`.
 - `site current --site DIR --release rN --decision HEX --initials XX --date YYYY-MM-DD` writes the one-line `current` file (atomic) and appends rows: a `superseded` row for the release that was current, then a `current` row. It refuses a release that does not exist, one already current, and one whose files no longer match its `MANIFEST` and rows. Rows are never edited: the history of which release was current is the sequence of rows. The `current` rows live in `index.csv` (one append-only file) and not in a second register.
 - `site check --site DIR [--names]` reads only. It counts files that match their row, files that changed, files with a row but no file, files with no row ("not a version"), wrong `MANIFEST`s, and a `current` that names no release or disagrees with the last `current` row. Names are listed only with `--names`. Exit 1 on any failure.
 

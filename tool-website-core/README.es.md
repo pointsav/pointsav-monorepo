@@ -35,22 +35,22 @@ Se añade SHA-256 junto a los hash FNV, no en su lugar. Un `RELEASE` puede lleva
 
 Tras la auditoría del 2026-12-22: `capture` rechaza una página más corta que el `Content-Length` anunciado por el servidor (una página cortada no se guarda como completa). `diff` cuenta lo que el recorrido omite (carpetas ocultas, enlaces, `target`, `node_modules`, `vendor-*`) y lo dice en su salida; una diferencia dentro de una carpeta omitida no se encuentra. Un nombre en `PROVENANCE` debe ser un nombre de archivo simple y aparecer una vez, o la nota se rechaza. Un `render` que falla a medias elimina la carpeta de ejecución que creó; una ejecución anterior nunca se toca.
 
-## Carpetas de sitio y versiones (propuesta, `src/site.rs`)
+## Carpetas de sitio y versiones (disposición versión 1, `src/site.rs`)
 
-Esta disposición es una propuesta. El operador y Command no se han pronunciado. Nada de esto está desplegado en ningún servidor, ningún comando tiene una ruta por defecto y todos exigen `--site DIR` de forma explícita.
+El operador resolvió esta disposición, versión 1, el 2026-12-28: la carpeta contiene exactamente cuatro entradas (`site.lock`, `index.csv`, `releases/rN/`, `current`). Nada de esto está desplegado en ningún servidor, ningún comando tiene una ruta por defecto y todos exigen `--site DIR` de forma explícita.
 
 ```
 websites/<site>/
-  site.lock      site, pack, pack_release, [pack_sha256], [token_release], [tenant], created
-  index.csv      solo se añade: row_id,version,kind,name,sha256,size,status,decision_ref,initials,date
+  site.lock      site, pack, pack_release, [pack_sha256], [token_release], [tenant], created, index_format
+  index.csv      solo se añade: row_id,version,kind,name,sha256,size,status,decision_ref,initials,date,prepared_by (formato de índice 2, anotado en site.lock como `index_format: 2`)
   releases/rN/   solo se crea: los archivos y un MANIFEST (sha256  tamaño  nombre)
   current        una línea con el nombre de una versión (un archivo, no un enlace)
 ```
 
-`ui-text.csv`, `tokens/`, `shell/`, `PROVENANCE`, `registers/` y `wip/` forman parte de la misma propuesta; `pin` y `release` ya escriben archivos de `shell/` y los registros, y este módulo no los toca.
+`ui-text.csv`, `tokens/`, `shell/`, `PROVENANCE`, `registers/` y `wip/` siguen siendo propuestas y no forman parte de la versión 1; `pin` y `release` ya escriben archivos de `shell/` y los registros, y este módulo no los toca.
 
 - `site init --site DIR --pack NOMBRE --release rN [--pack-sha256 HEX] [--token-release rN] [--tenant NOMBRE] --date AAAA-MM-DD` escribe `site.lock` y un `index.csv` con solo la cabecera. Rechaza una carpeta que ya tiene `site.lock`. El nombre del sitio es el nombre de la propia carpeta.
-- `site cut --site DIR --from DIR --decision HEX --initials XX --date AAAA-MM-DD` copia un candidato (por ejemplo una ejecución de `render`) en el siguiente `releases/rN/` (el número más alto más uno), escribe `MANIFEST` con el SHA-256 completo y el tamaño de cada archivo, y añade una fila `file` (estado `live`) por archivo. Rechaza un candidato vacío, un archivo oculto, un nombre que no sea simple (letras, dígitos, `.`, `_`, `-`), un enlace, un archivo llamado `MANIFEST` y cualquier carpeta de más de un nivel. La decisión son 12 a 24 caracteres hexadecimales en minúscula; las iniciales son 2 o 3 mayúsculas.
+- `site cut --site DIR --from DIR --decision HEX --initials XX --prepared-by MDL|XX --date AAAA-MM-DD` copia un candidato (por ejemplo una ejecución de `render`) en el siguiente `releases/rN/` (el número más alto más uno), escribe `MANIFEST` con el SHA-256 completo y el tamaño de cada archivo, y añade una fila `file` (estado `live`) por archivo. Rechaza un candidato vacío, un archivo oculto, un nombre que no sea simple (letras, dígitos, `.`, `_`, `-`), un enlace, un archivo llamado `MANIFEST` y cualquier carpeta de más de un nivel. La decisión son 12 a 24 caracteres hexadecimales en minúscula; las iniciales son 2 o 3 mayúsculas, y `MDL` está reservado y nunca se acepta como iniciales de una persona. `--prepared-by` indica quién preparó los archivos: `MDL` para un modelo, o las iniciales de la persona que los preparó; se escribe como última columna de cada fila `file`. Las filas `current` y `superseded` la dejan vacía, y `site current` no admite `--prepared-by`. Un `index.csv` del formato anterior de diez columnas se rechaza, no se migra, y `site check` informa un `site.lock` que no tenga `index_format: 2`.
 - `site current --site DIR --release rN --decision HEX --initials XX --date AAAA-MM-DD` escribe el archivo `current` de una línea (de forma atómica) y añade filas: una `superseded` para la versión que estaba vigente y después una `current`. Rechaza una versión que no existe, una que ya es la vigente y una cuyos archivos ya no coinciden con su `MANIFEST` y sus filas. Las filas nunca se editan: el historial de qué versión fue la vigente es la secuencia de filas. Las filas `current` están en `index.csv` (un solo archivo que solo se amplía) y no en un segundo registro.
 - `site check --site DIR [--names]` solo lee. Cuenta los archivos que coinciden con su fila, los que cambiaron, las filas sin archivo, los archivos sin fila ("not a version"), los `MANIFEST` incorrectos y un `current` que no nombra ninguna versión o que no coincide con la última fila `current`. Los nombres solo se listan con `--names`. Sale con 1 si algo falla.
 

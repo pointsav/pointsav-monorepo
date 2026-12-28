@@ -7,7 +7,7 @@
 
 [package]
 name = "tool-collate"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "Shared page reader: walks a folder of Markdown pages, reads each page's frontmatter and structure, and reports counts. Read-only; no rules about any one kind of page."
 license = "Apache-2.0"
