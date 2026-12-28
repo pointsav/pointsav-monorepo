@@ -123,6 +123,9 @@ pub struct FileScan {
     /// size cap (counted as 1), braces nested past the nesting cap, headers past the scan budget,
     /// and functions or `unsafe` items past the body budget or the `unsafe` item cap.
     pub skipped: usize,
+    /// Names of out-of-line modules declared behind a test attribute (`#[cfg(test)] mod tests;`),
+    /// in source order. The file each names is test code; the tree scan resolves that.
+    pub test_mods: Vec<String>,
 }
 
 struct Span {
@@ -465,28 +468,153 @@ fn cfg_needs_test(text: &[u8]) -> bool {
     stack.first().is_some_and(Frame::needs_test)
 }
 
-/// Regions of test code (a module, function or other item behind a test attribute), as disjoint
-/// sorted (start, end) offsets.
-fn test_regions(bare: &[u8], cx: &mut Cx) -> Vec<(usize, usize)> {
-    let mut out = vec![];
+/// Words that start an item once its qualifiers are read. `const` and `unsafe` are both: either
+/// a qualifier (`const fn`, `unsafe impl`) or the item itself (`const X`).
+const ITEM_WORDS: [&[u8]; 12] = [
+    b"fn",
+    b"mod",
+    b"impl",
+    b"struct",
+    b"enum",
+    b"trait",
+    b"union",
+    b"static",
+    b"const",
+    b"type",
+    b"use",
+    b"macro_rules",
+];
+
+/// Most attributes stacked on one item that are read past.
+const MAX_STACK: usize = 64;
+
+/// What follows a test attribute.
+#[derive(Debug, PartialEq, Eq)]
+enum Target {
+    /// An item whose keyword is at this offset.
+    Item(usize),
+    /// Not an item: a field, a variant, a match arm, a parameter or a statement.
+    Other,
+    /// More than `MAX_STACK` attributes in a row: left unread and counted.
+    Stacked,
+}
+
+/// What the attribute ending at `from` sits on. Further attributes are skipped, then `pub`, `pub(..)`, `async`, `unsafe`, `default`, `safe` and
+/// `extern "ABI"`; the next word must be an item word not followed by `:` (a field called `union`).
+fn item_keyword(b: &[u8], from: usize) -> Target {
+    let mut i = skip_space(b, from);
+    let mut stacked = 0usize;
+    while at(b, i) == b'#' && at(b, i + 1) == b'[' {
+        let Some(e) = bracket_end(b, i + 1) else {
+            return Target::Other;
+        };
+        stacked += 1;
+        if stacked > MAX_STACK {
+            return Target::Stacked;
+        }
+        i = skip_space(b, e + 1);
+    }
+    let mut seen_extern = false;
+    for _ in 0..8 {
+        let w = word_at(b, i);
+        let after = skip_space(b, i + w.len());
+        match w {
+            b"pub" => i = pub_end(b, after),
+            b"async" | b"unsafe" | b"default" | b"safe" => i = after,
+            b"extern" => {
+                seen_extern = true;
+                i = skip_abi(b, after);
+            }
+            _ if w.is_empty() => return as_target(seen_extern && at(b, i) == b'{', i),
+            _ => return as_target(ITEM_WORDS.contains(&w) && at(b, after) != b':', i),
+        }
+    }
+    Target::Other
+}
+
+fn as_target(is_item: bool, at: usize) -> Target {
+    if is_item {
+        Target::Item(at)
+    } else {
+        Target::Other
+    }
+}
+
+/// After `pub`: past a `(..)` restriction, if one is written.
+fn pub_end(b: &[u8], after: usize) -> usize {
+    if at(b, after) != b'(' {
+        return after;
+    }
+    let close = b
+        .get(after..)
+        .and_then(|r| r.iter().take(256).position(|&c| c == b')'));
+    close.map_or(after, |k| skip_space(b, after + k + 1))
+}
+
+/// What the test attributes of one file mark.
+#[derive(Default)]
+struct Tests {
+    /// Disjoint sorted (start, end) offsets.
+    regions: Vec<(usize, usize)>,
+    /// `#[cfg(test)] mod NAME;` declarations, in source order.
+    mods: Vec<String>,
+}
+
+/// Regions of test code (a module, function or other item behind a test attribute), and the
+/// out-of-line test modules declared. An attribute marks only the item it sits on (`item_keyword`),
+/// so one on a field, variant, arm or statement marks nothing. An inner `#![cfg(test)]` before
+/// anything but other inner attributes makes the whole file test code.
+fn test_regions(bare: &[u8], cx: &mut Cx) -> Tests {
+    let mut t = Tests::default();
+    let mut at_head = true;
     let mut i = 0usize;
     while i < bare.len() {
-        if at(bare, i) != b'#' || at(bare, i + 1) != b'[' {
+        let inner = at(bare, i) == b'#' && at(bare, i + 1) == b'!' && at(bare, i + 2) == b'[';
+        if !inner && (at(bare, i) != b'#' || at(bare, i + 1) != b'[') {
+            at_head &= at(bare, i).is_ascii_whitespace();
             i += 1;
             continue;
         }
-        let Some(end) = bracket_end(bare, i + 1) else {
+        let open = if inner { i + 2 } else { i + 1 };
+        let Some(end) = bracket_end(bare, open) else {
             break;
         };
-        if is_test_attr(bare.get(i + 2..end).unwrap_or_default()) {
-            let region = cx
-                .body_open(bare, end + 1)
-                .and_then(|open| cx.br.closed(open));
-            out.extend(region.map(|e| (i, e)));
+        if is_test_attr(bare.get(open + 1..end).unwrap_or_default()) {
+            if inner && at_head {
+                t.regions.push((0, bare.len()));
+            } else if !inner {
+                outer_test_attr(bare, (i, end), cx, &mut t);
+            }
         }
+        at_head &= inner;
         i = end + 1;
     }
-    merged(out)
+    t.regions = merged(t.regions);
+    t
+}
+
+/// A test attribute `#[..]` at `(start, end)`: the region of the item behind it, or, for
+/// `mod NAME;`, the name.
+fn outer_test_attr(bare: &[u8], (start, end): (usize, usize), cx: &mut Cx, t: &mut Tests) {
+    let kw = match item_keyword(bare, end + 1) {
+        Target::Item(kw) => kw,
+        Target::Other => return,
+        Target::Stacked => {
+            cx.skipped += 1;
+            return;
+        }
+    };
+    match cx.head(bare, kw) {
+        Head::Brace(open) => t.regions.extend(cx.br.closed(open).map(|e| (start, e))),
+        Head::Semi(_) if word_at(bare, kw) == b"mod" => {
+            let name = word_at(bare, skip_space(bare, kw + 3));
+            if !name.is_empty() {
+                t.mods.push(String::from_utf8_lossy(name).into_owned());
+            }
+        }
+        Head::Capped => cx.skipped += 1,
+        _ => {}
+    }
 }
 
 /// Sort and join overlapping regions.
@@ -744,6 +872,9 @@ struct Found<'a> {
     spans: Vec<USpan>,
     cx: Cx<'a>,
     unclassified: usize,
+    /// The bodies of `macro_rules!` definitions (disjoint, sorted), where an `unsafe fn` may be
+    /// written with a `$name` that cannot be read.
+    macros: Vec<(usize, usize)>,
 }
 
 impl Found<'_> {
@@ -773,6 +904,9 @@ impl Found<'_> {
     /// `unsafe fn NAME`, with a body or as a declaration (`;`).
     fn function(&mut self, b: &[u8], kw: usize, after_fn: usize) {
         let Some((name, from)) = fn_name(b, after_fn) else {
+            // In a macro body the name may be `$name`: the item cannot be read, so it is counted.
+            // Outside one it is a function-pointer type, which is not an item.
+            self.unclassified += usize::from(in_test(&self.macros, kw));
             return;
         };
         let (open, end) = match self.cx.head(b, from) {
@@ -919,12 +1053,56 @@ fn attributes(bare: &[u8], found: &mut Found<'_>) {
     }
 }
 
+/// The offset just past the delimiter that closes the `(` or `[` at `open`.
+fn delim_end(b: &[u8], open: usize) -> usize {
+    let mut depth = 0usize;
+    for (k, &c) in b.iter().enumerate().skip(open) {
+        match c {
+            b'(' | b'[' => depth += 1,
+            b')' | b']' => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return k;
+                }
+            }
+            _ => {}
+        }
+    }
+    b.len()
+}
+
+/// The bodies of the `macro_rules! name { ... }` definitions (the delimiter may also be `(` or
+/// `[`), as sorted disjoint (start, end) offsets.
+fn macro_bodies(bare: &[u8], br: &Braces) -> Vec<(usize, usize)> {
+    let mut out = vec![];
+    let mut i = 0usize;
+    while i < bare.len() {
+        if !is_ident(at(bare, i)) {
+            i += 1;
+            continue;
+        }
+        let e = word_end(bare, i);
+        let bang = skip_space(bare, e);
+        if bare.get(i..e) == Some(b"macro_rules") && !is_raw(bare, i) && at(bare, bang) == b'!' {
+            let open = skip_space(bare, word_end(bare, skip_space(bare, bang + 1)));
+            match at(bare, open) {
+                b'{' => out.extend(br.closed(open).map(|z| (open, z))),
+                b'(' | b'[' => out.push((open, delim_end(bare, open))),
+                _ => {}
+            }
+        }
+        i = e;
+    }
+    merged(out)
+}
+
 /// Every `unsafe` item in the masked source.
 fn unsafe_spans<'a>(bare: &[u8], br: &'a Braces, head_work: usize) -> Found<'a> {
     let mut found = Found {
         spans: vec![],
         cx: Cx::new(br, head_work),
         unclassified: 0,
+        macros: macro_bodies(bare, br),
     };
     let mut i = 0usize;
     while i < bare.len() {
@@ -1322,6 +1500,8 @@ pub fn scan_with(src: &str, lim: &Limits) -> FileScan {
     let br = Braces::new(&m.bare);
     let mut cx = Cx::new(&br, lim.head_work);
     let tests = test_regions(&m.bare, &mut cx);
+    let test_mods = tests.mods;
+    let tests = tests.regions;
     let fns = spans(&m.bare, &mut cx);
     let impls = impl_blocks(&m.bare, &mut cx);
     let rd = Reader {
@@ -1335,7 +1515,10 @@ pub fn scan_with(src: &str, lim: &Limits) -> FileScan {
         left: lim.body_work,
         skipped: 0,
     };
-    let mut out = FileScan::default();
+    let mut out = FileScan {
+        test_mods,
+        ..FileScan::default()
+    };
     rd.fn_items(&impls, &mut work, &mut out);
     let found = unsafe_spans(&m.bare, &br, lim.head_work);
     for u in &found.spans {
@@ -1578,6 +1761,106 @@ mod tests {
     fn a_macro_body_is_read_as_written_and_an_invocation_is_not_seen() {
         let s = "macro_rules! m { () => { #[no_mangle] fn k() {} } }\nm!();\n";
         assert_eq!(of(s, UnsafeKind::Attr).len(), 1);
+    }
+
+    // ---- defects D1 to D3 of the 2026-12-25 reading guide ----
+
+    fn test_flags(s: &str) -> Vec<(String, bool)> {
+        fns(s).into_iter().map(|i| (i.name, i.test)).collect()
+    }
+
+    fn flag(s: &str, name: &str) -> bool {
+        test_flags(s)
+            .into_iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, t)| t)
+            .unwrap()
+    }
+
+    #[test]
+    fn a_test_attribute_on_a_field_a_variant_an_arm_or_a_parameter_marks_no_function() {
+        let field = "struct S {\n a: u8,\n #[cfg(test)]\n dbg: u8,\n b: u8,\n}\nfn real() {\n}\n";
+        let tuple = "struct S(u8, #[cfg(test)] pub u8);\nfn real() {}\n";
+        let variant = "enum E {\n A,\n #[cfg(test)]\n B,\n}\nfn real() {\n}\n";
+        let arm = "fn g(x: u8) -> u8 { match x { #[cfg(test)] 1 => 2, _ => 3 } }\nfn real() {}\n";
+        let param = "fn g(#[cfg(test)] a: u8, b: u8) { x(); }\nfn real() {}\n";
+        let stmt = "fn g() { #[cfg(test)] let a = 1; h(); }\nfn real() {}\n";
+        let pub_field =
+            "struct S { #[test] pub(crate) type_: u8, #[cfg(test)] pub fn_x: u8 }\nfn real() {}\n";
+        let named = "struct S { #[cfg(test)] union: u8, #[cfg(test)] r#fn: u8 }\nfn real() {}\n";
+        for s in [field, tuple, variant, arm, param, stmt, pub_field, named] {
+            assert!(!flag(s, "real"), "{s}");
+        }
+    }
+
+    #[test]
+    fn a_test_attribute_still_marks_the_item_it_precedes() {
+        let cases = [
+            "#[cfg(test)]\nmod tests {\n fn t() {}\n}\nfn real() {}\n",
+            "#[test]\nfn t() {}\nfn real() {}\n",
+            "#[tokio::test]\nasync fn t() {}\nfn real() {}\n",
+            "#[cfg(all(test, feature = \"x\"))]\npub(crate) fn t() {}\nfn real() {}\n",
+            "/// doc\n#[cfg(test)]\n/// more\n#[allow(dead_code)]\n#[inline]\npub unsafe fn t() {}\nfn real() {}\n",
+            "#[test]\n#[should_panic]\npub const fn t() {}\nfn real() {}\n",
+            "#[cfg(test)]\nimpl S {\n fn t() {}\n}\nfn real() {}\n",
+            "#[cfg(test)]\nstruct S { a: u8 }\nfn real() {}\n",
+            "#[cfg(test)]\nunsafe impl Send for S {}\nfn real() {}\n",
+            "#[cfg(test)]\npub(in crate::a) fn t() {}\nfn real() {}\n",
+            "#[cfg(test)]\nextern \"C\" fn t() {}\nfn real() {}\n",
+        ];
+        for s in cases {
+            let v = test_flags(s);
+            assert!(v.iter().all(|(n, t)| *t == (n != "real")), "{s} gave {v:?}");
+        }
+    }
+
+    #[test]
+    fn an_inner_test_attribute_at_the_head_of_a_file_makes_the_file_test_code() {
+        for s in [
+            "#![cfg(test)]\nfn helper() {\n}\n",
+            "//! doc\n#![allow(dead_code)]\n#![cfg(test)]\nfn helper() {}\n",
+            "#![cfg(all(test, unix))]\nfn helper() {}\n",
+        ] {
+            assert!(flag(s, "helper"), "{s}");
+        }
+        for s in [
+            "#![allow(dead_code)]\nfn helper() {}\n",
+            "fn a() {}\n#![cfg(test)]\nfn helper() {}\n",
+            "#![cfg(not(test))]\nfn helper() {}\n",
+        ] {
+            assert!(!flag(s, "helper"), "{s}");
+        }
+    }
+
+    #[test]
+    fn an_out_of_line_test_module_is_recorded_by_name() {
+        let s = "#[cfg(test)]\nmod tests;\n#[cfg(test)]\npub(crate) mod more;\nmod plain;\n#[cfg(test)]\nmod inline { fn a() {} }\n#[cfg(not(test))]\nmod prod;\nfn real() {}\n";
+        let sc = scan(s);
+        assert_eq!(sc.test_mods, ["tests", "more"]);
+        assert!(!flag(s, "real"));
+    }
+
+    #[test]
+    fn unsafe_written_in_a_macro_body_that_is_not_read_as_an_item_is_counted() {
+        let s = "macro_rules! m { ($n:ident) => { pub unsafe fn $n() {} } }\n";
+        let sc = scan(s);
+        assert_eq!((sc.items.len(), sc.unsafe_unclassified), (0, 1));
+        let two = "macro_rules! m { ($n:ident) => { pub unsafe fn $n() {} pub unsafe extern \"C\" fn $n() {} } }\n";
+        assert_eq!(scan(two).unsafe_unclassified, 2);
+        let brackets = "macro_rules! m ( ($n:ident) => ( unsafe fn $n() {} ); );\n";
+        assert_eq!(scan(brackets).unsafe_unclassified, 1);
+    }
+
+    #[test]
+    fn unsafe_in_a_macro_body_that_is_read_as_an_item_and_outside_one_is_not_double_counted() {
+        let named = "macro_rules! m { () => { unsafe fn k() {} unsafe { z() } } }\n";
+        let sc = scan(named);
+        // the plain function, the `unsafe fn` and the block
+        assert_eq!((sc.items.len(), sc.unsafe_unclassified), (3, 0));
+        let outside = "unsafe fn a() {}\ntype P = unsafe fn();\nmacro_rules! m { () => { 1 } }\nfn f() { let p: unsafe fn() = g; }\n";
+        assert_eq!(scan(outside).unsafe_unclassified, 0);
+        let after = "macro_rules! m { () => { 1 } }\ntype P = unsafe fn();\n";
+        assert_eq!(scan(after).unsafe_unclassified, 0);
     }
 
     #[test]

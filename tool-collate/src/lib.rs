@@ -32,12 +32,11 @@ pub fn run(args: Vec<String>) -> std::process::ExitCode {
     };
     let mut keep = Vec::new();
     while let Some(a) = it.next() {
-        match (a.as_str(), it.next()) {
-            ("--keep", Some(name)) => keep.push(name),
-            _ => {
-                eprintln!("{usage}");
-                return ExitCode::from(2);
-            }
+        if let ("--keep", Some(name)) = (a.as_str(), it.next()) {
+            keep.push(name);
+        } else {
+            eprintln!("{usage}");
+            return ExitCode::from(2);
         }
     }
     let keep_refs: Vec<&str> = keep.iter().map(String::as_str).collect();

@@ -8,6 +8,7 @@
 //! generated files, and counts everything it skips.
 
 use crate::items::{scan, FileScan};
+use std::collections::BTreeMap;
 use tool_precedent_core::tree::Root;
 use tool_precedent_core::walk::{walk, Opts};
 
@@ -29,6 +30,9 @@ pub struct Skips {
     pub generated: usize,
     pub no_unit: usize,
     pub unreadable: usize,
+    /// `#[cfg(test)] mod name;` declarations whose file is not in the scan (a `#[path]`, a file
+    /// that does not exist, or one the walk skipped).
+    pub test_mod_unresolved: usize,
 }
 
 #[derive(Debug, Default)]
@@ -104,7 +108,53 @@ pub fn scan_tree(root: &Root) -> Result<TreeScan, String> {
             scan: sc,
         });
     }
+    mark_test_modules(&mut out);
     Ok(out)
+}
+
+/// The files `#[cfg(test)] mod NAME;` in `path` can mean: the module folder is the declaring
+/// file's own folder for `lib.rs`, `main.rs` and `mod.rs`, and a folder named after the file for
+/// any other (`foo.rs` gives `foo/NAME.rs` and `foo/NAME/mod.rs`).
+fn module_files(path: &str, name: &str) -> [String; 2] {
+    let (dir, file) = path.rsplit_once('/').unwrap_or(("", path));
+    let stem = file.strip_suffix(".rs").unwrap_or(file);
+    let base = match (dir.is_empty(), matches!(stem, "lib" | "main" | "mod")) {
+        (true, true) => String::new(),
+        (false, true) => format!("{dir}/"),
+        (true, false) => format!("{stem}/"),
+        (false, false) => format!("{dir}/{stem}/"),
+    };
+    [format!("{base}{name}.rs"), format!("{base}{name}/mod.rs")]
+}
+
+/// Mark every file named by an out-of-line test module as test code, and count the names no file
+/// was found for. A module of such a file that is itself out of line is not followed.
+fn mark_test_modules(t: &mut TreeScan) {
+    let index: BTreeMap<&str, usize> = t
+        .files
+        .iter()
+        .enumerate()
+        .map(|(k, f)| (f.path.as_str(), k))
+        .collect();
+    let mut hit: Vec<usize> = vec![];
+    let mut unresolved = 0usize;
+    for f in &t.files {
+        for name in &f.scan.test_mods {
+            let found = module_files(&f.path, name)
+                .iter()
+                .find_map(|c| index.get(c.as_str()).copied());
+            match found {
+                Some(k) => hit.push(k),
+                None => unresolved += 1,
+            }
+        }
+    }
+    for k in hit {
+        if let Some(f) = t.files.get_mut(k) {
+            f.scan.items.iter_mut().for_each(|i| i.test = true);
+        }
+    }
+    t.skips.test_mod_unresolved = unresolved;
 }
 
 #[cfg(test)]
@@ -159,6 +209,36 @@ mod tests {
             (s.generated, s.nested_clone, s.no_unit, s.walk),
             (2, 1, 1, 1)
         );
+        let _ = fs::remove_dir_all(d);
+    }
+
+    fn is_test(t: &TreeScan, path: &str) -> Vec<bool> {
+        let f = t.files.iter().find(|f| f.path == path).unwrap();
+        f.scan.items.iter().map(|i| i.test).collect()
+    }
+
+    #[test]
+    fn an_out_of_line_test_module_makes_the_file_it_names_test_code() {
+        let d = scratch();
+        let decl = "#[cfg(test)]\nmod tests;\n#[cfg(test)]\nmod more;\nmod plain;\nfn p() {}\n";
+        put(&d, "u-a/src/lib.rs", decl);
+        put(&d, "u-a/src/tests.rs", "fn helper() {}\n");
+        put(&d, "u-a/src/more/mod.rs", "fn helper2() {}\n");
+        put(&d, "u-a/src/plain.rs", "fn other() {}\n");
+        // a non-root file `foo.rs` names `foo/NAME.rs`
+        put(&d, "u-a/src/foo.rs", "#[cfg(test)]\nmod t;\nfn q() {}\n");
+        put(&d, "u-a/src/foo/t.rs", "fn helper3() {}\n");
+        put(&d, "u-a/src/foo/t2.rs", "fn untouched() {}\n");
+        // a declaration whose file is not there is counted
+        put(&d, "u-b/src/lib.rs", "#[cfg(test)]\nmod gone;\nfn r() {}\n");
+        let t = scan_tree(&Root::new(&d).unwrap()).unwrap();
+        assert_eq!(is_test(&t, "u-a/src/lib.rs"), [false]);
+        assert_eq!(is_test(&t, "u-a/src/tests.rs"), [true]);
+        assert_eq!(is_test(&t, "u-a/src/more/mod.rs"), [true]);
+        assert_eq!(is_test(&t, "u-a/src/foo/t.rs"), [true]);
+        assert_eq!(is_test(&t, "u-a/src/foo/t2.rs"), [false]);
+        assert_eq!(is_test(&t, "u-a/src/plain.rs"), [false]);
+        assert_eq!(t.skips.test_mod_unresolved, 1);
         let _ = fs::remove_dir_all(d);
     }
 }

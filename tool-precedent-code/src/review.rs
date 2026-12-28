@@ -59,6 +59,10 @@ pub struct Review {
     pub unsafe_removed: usize,
     /// The same, by kind.
     pub removed: BTreeMap<UnsafeKind, usize>,
+    /// Units where the number of `unsafe` places this reader could not classify (for example an
+    /// `unsafe fn $name` in a macro body) differs between the base and now. Each is something a
+    /// person must look at, so it counts as a decision, but it has no row.
+    pub unclassified_changed: usize,
     /// Changed functions that need no decision.
     pub ordinary: usize,
     /// New or changed functions under the line floor: set aside, never a decision.
@@ -74,7 +78,7 @@ pub struct Review {
 impl Review {
     #[must_use]
     pub fn decisions(&self) -> usize {
-        self.decisions.len() + self.unsafe_removed
+        self.decisions.len() + self.unsafe_removed + self.unclassified_changed
     }
 
     #[must_use]
@@ -145,10 +149,24 @@ fn unsafe_changes(base: &TreeScan, now: &TreeScan, o: Opts, r: &mut Review) {
     }
 }
 
-fn paths(v: &[(String, Place)]) -> BTreeSet<(&str, &str)> {
-    v.iter()
-        .map(|(_, p)| (p.0.as_str(), p.1.as_str()))
-        .collect()
+/// The places of `now` that are new: each (unit, path) keeps as many as `old` held there (the
+/// earliest lines first) and the rest are new, so a second identical function in a file that
+/// already held one is a new place, as a copy in another file is.
+fn added<'a>(old: &[(String, Place)], now: &'a [(String, Place)]) -> Vec<&'a Place> {
+    let mut held: BTreeMap<(&str, &str), usize> = BTreeMap::new();
+    for (_, p) in old {
+        *held.entry((p.0.as_str(), p.1.as_str())).or_default() += 1;
+    }
+    let mut places: Vec<&Place> = now.iter().map(|(_, p)| p).collect();
+    places.sort();
+    places.retain(|p| match held.get_mut(&(p.0.as_str(), p.1.as_str())) {
+        Some(n) if *n > 0 => {
+            *n -= 1;
+            false
+        }
+        _ => true,
+    });
+    places
 }
 
 fn decision(kind: DKind, name: &str, fp: &str, to: &Place, now: &[(String, Place)]) -> Decision {
@@ -166,15 +184,14 @@ fn decision(kind: DKind, name: &str, fp: &str, to: &Place, now: &[(String, Place
 /// Sort the new places of one function body into moves and copies.
 fn classify(fp: &str, old: &[(String, Place)], now: &[(String, Place)], r: &mut Review) {
     let name = now.first().map(|(n, _)| n.as_str()).unwrap_or_default();
-    let had = paths(old);
-    let has = paths(now);
+    let has: BTreeSet<(&str, &str)> = now
+        .iter()
+        .map(|(_, p)| (p.0.as_str(), p.1.as_str()))
+        .collect();
     let mut gone = old
         .iter()
         .filter(|(_, p)| !has.contains(&(p.0.as_str(), p.1.as_str())));
-    for (_, to) in now
-        .iter()
-        .filter(|(_, p)| !had.contains(&(p.0.as_str(), p.1.as_str())))
-    {
+    for to in added(old, now) {
         let mut d = decision(DKind::Moved, name, fp, to, now);
         if let Some((_, from)) = gone.next() {
             d.from = Some(from.clone());
@@ -247,7 +264,27 @@ pub fn review(base: &TreeScan, now: &TreeScan, o: Opts, near: f64) -> Review {
     }
     near_new(now, o, near, &old, &mut r);
     unsafe_changes(base, now, o, &mut r);
+    r.unclassified_changed = unclassified_changed(base, now);
     r
+}
+
+/// `unsafe` this reader could not classify, per unit.
+fn unclassified_by_unit(t: &TreeScan) -> BTreeMap<&str, usize> {
+    let mut m: BTreeMap<&str, usize> = BTreeMap::new();
+    for f in &t.files {
+        *m.entry(f.unit.as_str()).or_default() += f.scan.unsafe_unclassified;
+    }
+    m
+}
+
+/// How many units hold a different number of unclassified `unsafe` places than in the base.
+fn unclassified_changed(base: &TreeScan, now: &TreeScan) -> usize {
+    let (b, n) = (unclassified_by_unit(base), unclassified_by_unit(now));
+    let units: BTreeSet<&str> = b.keys().chain(n.keys()).copied().collect();
+    units
+        .into_iter()
+        .filter(|u| b.get(u).copied().unwrap_or(0) != n.get(u).copied().unwrap_or(0))
+        .count()
 }
 
 /// New functions (body not in the base) in a near-copy group that spans two units. A group made
@@ -736,5 +773,97 @@ mod tests {
         let r = run(&b2, &n2);
         assert_eq!((r.small, r.ordinary, r.decisions()), (1, 0, 0));
         clean(&[b, n, b2, n2]);
+    }
+
+    #[test]
+    fn a_second_identical_function_in_the_same_file_is_a_duplicated_decision() {
+        let (b, n) = (scratch(), scratch());
+        put(&b, "u-a/src/lib.rs", &body("run", 0));
+        put(
+            &n,
+            "u-a/src/lib.rs",
+            &format!("{}\n{}", body("run", 0), body("again", 0)),
+        );
+        let r = run(&b, &n);
+        assert_eq!((r.of(DKind::Duplicated).len(), r.decisions()), (1, 1));
+        let d = &r.decisions[0];
+        // the place that is new is the later one; the source is the old one
+        assert_eq!(
+            (d.count, d.to.1.as_str(), d.to.2 > 1),
+            (2, "u-a/src/lib.rs", true)
+        );
+        assert_eq!(
+            d.from.as_ref().map(|p| (p.1.as_str(), p.2)),
+            Some(("u-a/src/lib.rs", 1))
+        );
+        clean(&[b, n]);
+    }
+
+    #[test]
+    fn copies_in_one_file_are_compared_by_how_many_the_file_held() {
+        let two = format!("{}\n{}", body("run", 0), body("again", 0));
+        let three = format!("{two}\n{}", body("third", 0));
+        for (before, after, want) in [
+            (&two, &two, 0),
+            (&two, &three, 1),
+            (&body("a", 0), &three, 2),
+        ] {
+            let (b, n) = (scratch(), scratch());
+            put(&b, "u-a/src/lib.rs", before);
+            put(&n, "u-a/src/lib.rs", after);
+            let r = run(&b, &n);
+            assert_eq!(r.of(DKind::Duplicated).len(), want, "{want}");
+            assert_eq!(r.decisions(), want);
+            clean(&[b, n]);
+        }
+    }
+
+    #[test]
+    fn a_second_copy_in_the_same_file_and_one_in_another_file_both_count() {
+        let (b, n) = (scratch(), scratch());
+        put(&b, "u-a/src/lib.rs", &body("run", 0));
+        put(
+            &n,
+            "u-a/src/lib.rs",
+            &format!("{}\n{}", body("run", 0), body("again", 0)),
+        );
+        put(&n, "u-a/src/two.rs", &body("more", 0));
+        let r = run(&b, &n);
+        assert_eq!((r.of(DKind::Duplicated).len(), r.decisions()), (2, 2));
+        clean(&[b, n]);
+    }
+
+    #[test]
+    fn two_new_identical_functions_in_one_file_are_still_one_decision() {
+        let (b, n) = (scratch(), scratch());
+        put(
+            &n,
+            "u-a/src/lib.rs",
+            &format!("{}\n{}", body("run", 0), body("again", 0)),
+        );
+        let r = run(&b, &n);
+        assert_eq!(
+            (r.of(DKind::Duplicated).len(), r.decisions(), r.ordinary),
+            (1, 1, 1)
+        );
+        clean(&[b, n]);
+    }
+
+    #[test]
+    fn a_change_in_the_unsafe_not_classified_count_of_a_unit_is_a_decision() {
+        let mac = "macro_rules! m { ($n:ident) => { pub unsafe fn $n() {} } }\n";
+        let (b, n, n2) = (scratch(), scratch(), scratch());
+        put(&b, "u-a/src/lib.rs", "pub fn a() {}\n");
+        put(&n, "u-a/src/lib.rs", &format!("pub fn a() {{}}\n{mac}"));
+        put(&n2, "u-a/src/lib.rs", "pub fn a() {}\npub fn b() {}\n");
+        let r = run(&b, &n);
+        assert_eq!((r.unclassified_changed, r.decisions()), (1, 1));
+        // the count goes back down: still a change a person sees
+        let back = run(&n, &b);
+        assert_eq!((back.unclassified_changed, back.decisions()), (1, 1));
+        // the same count on both sides, and no macro at all, are no change
+        assert_eq!(run(&n, &n).unclassified_changed, 0);
+        assert_eq!(run(&b, &n2).unclassified_changed, 0);
+        clean(&[b, n, n2]);
     }
 }

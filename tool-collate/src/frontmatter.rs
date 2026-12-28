@@ -189,6 +189,7 @@ fn read_yaml(text: &str) -> Result<BTreeMap<String, Value>, String> {
 }
 
 impl FrontmatterState {
+    #[must_use]
     pub fn is_ok(&self) -> bool {
         matches!(self, FrontmatterState::Ok(_))
     }
@@ -197,6 +198,7 @@ impl FrontmatterState {
 impl Frontmatter {
     /// Split `content` into (state, body). A leading byte-order mark is tolerated. For Missing,
     /// the body is the whole file; for Invalid, the body is what follows the block.
+    #[must_use]
     pub fn parse(content: &str) -> (FrontmatterState, &str) {
         let content = content.strip_prefix('\u{feff}').unwrap_or(content);
         let rest = content
@@ -214,6 +216,7 @@ impl Frontmatter {
         }
     }
 
+    #[must_use]
     pub fn get(&self, key: &str) -> Option<&Value> {
         self.fields.get(key)
     }
@@ -222,6 +225,7 @@ impl Frontmatter {
         self.fields.get(key).and_then(Value::as_str)
     }
 
+    #[must_use]
     pub fn title(&self) -> Option<&str> {
         self.get_str("title")
     }

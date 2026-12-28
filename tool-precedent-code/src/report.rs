@@ -85,6 +85,13 @@ fn skip_lines(s: &Skips, (unparsed, unread): (usize, usize)) -> String {
             "unread at the work cap (hostile or huge file; counted, not read): {unread}"
         );
     }
+    if s.test_mod_unresolved > 0 {
+        let _ = writeln!(
+            out,
+            "out-of-line test modules whose file was not found: {}",
+            s.test_mod_unresolved
+        );
+    }
     out
 }
 
@@ -255,6 +262,30 @@ fn place(p: &(String, String, usize)) -> String {
     format!("{}:{}", p.1, p.2)
 }
 
+/// The lines of the `review` report for every kind of `unsafe` item but blocks, then the one for
+/// a changed count of unclassified `unsafe` (only when there is one).
+fn other_unsafe_lines(r: &Review) -> String {
+    let mut out = String::new();
+    for k in UnsafeKind::ALL.iter().skip(1) {
+        let _ = writeln!(
+            out,
+            "  {} added: {}\n  {} removed: {}",
+            k.label(),
+            r.of(DKind::UnsafeAdded(*k)).len(),
+            k.label(),
+            r.removed.get(k).copied().unwrap_or(0)
+        );
+    }
+    if r.unclassified_changed > 0 {
+        let _ = writeln!(
+            out,
+            "  units where the count of unsafe not classified changed: {}",
+            r.unclassified_changed
+        );
+    }
+    out
+}
+
 /// The `review` report: counts by kind, and with `names` each decision on its own line.
 #[must_use]
 pub fn review_report(r: &Review, names: bool) -> String {
@@ -269,16 +300,7 @@ pub fn review_report(r: &Review, names: bool) -> String {
         n(DKind::UnsafeAdded(UnsafeKind::Block)),
         r.removed.get(&UnsafeKind::Block).copied().unwrap_or(0),
     );
-    for k in UnsafeKind::ALL.iter().skip(1) {
-        let _ = writeln!(
-            out,
-            "  {} added: {}\n  {} removed: {}",
-            k.label(),
-            n(DKind::UnsafeAdded(*k)),
-            k.label(),
-            r.removed.get(k).copied().unwrap_or(0)
-        );
-    }
+    out.push_str(&other_unsafe_lines(r));
     let _ = writeln!(
         out,
         "ordinary changed functions (no decision): {}",
@@ -392,5 +414,30 @@ mod tests {
         for d in [b, n] {
             let _ = std::fs::remove_dir_all(d);
         }
+    }
+
+    #[test]
+    fn unresolved_test_modules_and_unclassified_changes_are_printed_only_when_there() {
+        let d = scratch();
+        put(&d, "u-a/src/lib.rs", "fn a() {}\n");
+        let mut t = scan_tree(&Root::new(&d).unwrap()).unwrap();
+        assert!(!items_report(&t, false).contains("test module"));
+        t.skips.test_mod_unresolved = 2;
+        let r = items_report(&t, false);
+        assert!(
+            r.contains("out-of-line test modules whose file was not found: 2\n"),
+            "{r}"
+        );
+        let base = scan_tree(&Root::new(&d).unwrap()).unwrap();
+        let mut rv = crate::review::review(&base, &base, Opts::default(), 0.8);
+        assert!(!review_report(&rv, false).contains("not classified"));
+        rv.unclassified_changed = 3;
+        let text = review_report(&rv, false);
+        assert!(text.contains("decisions for a person: 3\n"), "{text}");
+        assert!(
+            text.contains("  units where the count of unsafe not classified changed: 3\n"),
+            "{text}"
+        );
+        let _ = std::fs::remove_dir_all(d);
     }
 }

@@ -87,9 +87,11 @@ fn percent_decode(s: &str) -> String {
                 b.get(i + 1).and_then(|&c| hex(c)),
                 b.get(i + 2).and_then(|&c| hex(c)),
             ) {
-                out.push((h * 16 + l) as u8);
-                i += 3;
-                continue;
+                if let Ok(v) = u8::try_from(h * 16 + l) {
+                    out.push(v);
+                    i += 3;
+                    continue;
+                }
             }
         }
         out.push(b[i]);
@@ -119,6 +121,9 @@ fn resolve(page_path: &str, target: &str) -> Option<String> {
 }
 
 /// Scan `dir` (relative to `root`; `""` means the root). `keep` names hidden folders to enter.
+///
+/// # Errors
+/// `dir` cannot be resolved inside the root.
 pub fn scan(root: &Root, dir: &str, keep: &[&str]) -> Result<(Vec<Page>, Report)> {
     let walked = walk(
         root,
@@ -166,6 +171,9 @@ pub fn scan(root: &Root, dir: &str, keep: &[&str]) -> Result<(Vec<Page>, Report)
 }
 
 /// Scan a folder on disk: the folder itself is the root.
+///
+/// # Errors
+/// `dir` does not exist or cannot be resolved.
 pub fn scan_dir(dir: &Path, keep: &[&str]) -> Result<(Vec<Page>, Report)> {
     let root = Root::new(dir)?;
     scan(&root, "", keep)

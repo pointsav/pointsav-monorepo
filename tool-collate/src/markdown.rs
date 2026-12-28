@@ -44,6 +44,7 @@ pub struct Table {
 }
 
 /// ATX headings outside fenced code blocks (a `#` comment in a shell example is not a heading).
+#[must_use]
 pub fn headings(body: &str) -> Vec<Heading> {
     let fences = code_blocks(body);
     let mut out = Vec::new();
@@ -56,7 +57,8 @@ pub fn headings(body: &str) -> Vec<Heading> {
         let trimmed = line.trim_end_matches(['\n', '\r']);
         let stripped = trimmed.trim_start();
         if let Some(hashes) = leading_hashes(stripped) {
-            let level = hashes as u8;
+            // `leading_hashes` returns 1..=6, so the conversion cannot fall back.
+            let level = u8::try_from(hashes).unwrap_or(u8::MAX);
             let text = stripped[hashes..].trim().to_string();
             if !text.is_empty() {
                 out.push(Heading {
@@ -87,6 +89,7 @@ fn leading_hashes(s: &str) -> Option<usize> {
 /// Links `[text](destination)` outside inline code spans. The destination is read as a Markdown
 /// reader does: `<...>` form, balanced parentheses, an optional title after a space dropped. It must
 /// close on the same line within 2,048 bytes. The scan is linear in the size of the page.
+#[must_use]
 pub fn markdown_links(body: &str) -> Vec<MarkdownLink> {
     let mut out = Vec::new();
     let bytes = body.as_bytes();
@@ -187,6 +190,7 @@ fn destination(body: &str, start: usize) -> Option<(String, usize)> {
     None
 }
 
+#[must_use]
 pub fn code_blocks(body: &str) -> Vec<CodeBlock> {
     let mut out = Vec::new();
     let mut offset = 0usize;
@@ -223,6 +227,7 @@ pub fn code_blocks(body: &str) -> Vec<CodeBlock> {
     out
 }
 
+#[must_use]
 pub fn tables(body: &str) -> Vec<Table> {
     let mut out = Vec::new();
     let mut lines: Vec<&str> = Vec::new();

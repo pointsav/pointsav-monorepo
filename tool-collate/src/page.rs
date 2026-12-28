@@ -22,6 +22,7 @@ pub struct Page {
 impl Page {
     /// Read one page's text. Never fails: a page with no or bad frontmatter is still read for its
     /// structure, and the state says what was found.
+    #[must_use]
     pub fn parse(path: &str, content: &str) -> Page {
         let (frontmatter, body) = Frontmatter::parse(content);
         let body = body.to_string();
