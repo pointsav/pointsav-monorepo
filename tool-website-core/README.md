@@ -35,6 +35,10 @@ SHA-256 is added beside the FNV hashes, not instead of them. A `RELEASE` may car
 
 After the 2026-12-22 audit: `capture` refuses a page shorter than the `Content-Length` the server announced (a cut-off page is not kept as a whole one). `diff` counts what the walk skips (hidden folders, links, `target`, `node_modules`, `vendor-*`) and says so in its output; a difference inside a skipped folder is not found. A name in `PROVENANCE` must be a plain file name and appear once, or the note is refused. A `render` that fails part-way removes the run folder it made; an earlier run is never touched.
 
+## Thin site tools: `profile` (`src/profile.rs`)
+
+A site tool is one small `main` and one data file, `profile.tsv`, compiled in; it calls `tool_website_core::profile::run`. The profile is tab-separated `key<TAB>value` lines (site, title, brand, tenant, pack, pack_release, optional token_release, kinds); an unknown or repeated key, a missing required key or a malformed value is refused. The site tool's own commands are `profile` (print it), `init --site DIR --date D` (start the site folder with the profile's values; the folder must be named for the site) and `verify --site DIR` (read-only; lists each `site.lock` field that differs from the profile; exit 1). Every other command goes to the core unchanged. See `tool-website-wiki-documentation`.
+
 ## Site folders and releases (layout version 1, `src/site.rs`)
 
 This layout, version 1, was ruled by the operator on 2026-12-28: the folder holds exactly four entries (`site.lock`, `index.csv`, `releases/rN/`, `current`). Nothing here is deployed to any server, no command has a default path, and every command takes an explicit `--site DIR`.

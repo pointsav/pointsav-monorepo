@@ -22,6 +22,7 @@ pub mod diff;
 pub mod pack;
 pub mod pin;
 pub mod pins;
+pub mod profile;
 pub mod prov;
 pub mod release;
 pub mod render;

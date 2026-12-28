@@ -35,6 +35,10 @@ Se añade SHA-256 junto a los hash FNV, no en su lugar. Un `RELEASE` puede lleva
 
 Tras la auditoría del 2026-12-22: `capture` rechaza una página más corta que el `Content-Length` anunciado por el servidor (una página cortada no se guarda como completa). `diff` cuenta lo que el recorrido omite (carpetas ocultas, enlaces, `target`, `node_modules`, `vendor-*`) y lo dice en su salida; una diferencia dentro de una carpeta omitida no se encuentra. Un nombre en `PROVENANCE` debe ser un nombre de archivo simple y aparecer una vez, o la nota se rechaza. Un `render` que falla a medias elimina la carpeta de ejecución que creó; una ejecución anterior nunca se toca.
 
+## Herramientas de sitio delgadas: `profile` (`src/profile.rs`)
+
+Una herramienta de sitio es un `main` pequeño y un archivo de datos, `profile.tsv`, compilado dentro; llama a `tool_website_core::profile::run`. El perfil son líneas `clave<TAB>valor` (site, title, brand, tenant, pack, pack_release, token_release opcional, kinds); se rechaza una clave desconocida o repetida, una clave obligatoria ausente o un valor mal formado. Los comandos propios de la herramienta de sitio son `profile` (lo muestra), `init --site DIR --date F` (crea la carpeta del sitio con los valores del perfil; la carpeta debe llamarse como el sitio) y `verify --site DIR` (solo lectura; lista cada campo de `site.lock` que difiere del perfil; sale con 1). Cualquier otro comando pasa al núcleo sin cambios. Véase `tool-website-wiki-documentation`.
+
 ## Carpetas de sitio y versiones (disposición versión 1, `src/site.rs`)
 
 El operador resolvió esta disposición, versión 1, el 2026-12-28: la carpeta contiene exactamente cuatro entradas (`site.lock`, `index.csv`, `releases/rN/`, `current`). Nada de esto está desplegado en ningún servidor, ningún comando tiene una ruta por defecto y todos exigen `--site DIR` de forma explícita.

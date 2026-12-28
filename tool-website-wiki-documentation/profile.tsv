@@ -1,0 +1,11 @@
+# Profile of the documentation wiki (https://documentation.pointsav.com), as reported by project-knowledge on 2026-12-28.
+# The site folder must be named documentation. Page kinds are what the engine app-mediakit-knowledge publishes.
+# token_release is left out on purpose: no token release is recorded for this site and none has ever been pinned.
+# pack_release r1: before the first pin a person should compare the engine's static/ with the pack (project-knowledge's request).
+site	documentation
+title	PointSav Documentation
+brand	pointsav
+tenant	documentation
+pack	wiki
+pack_release	r1
+kinds	article,article-history,category-index,search,research

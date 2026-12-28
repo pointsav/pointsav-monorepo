@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
+//! The shipped profile is valid, and the binary does what a site tool must: show the profile, start a
+//! site, verify it, and hand everything else to the core.
+use std::path::PathBuf;
+use std::process::{Command, Output};
+
+fn tool(args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_tool-website-wiki-documentation"))
+        .args(args)
+        .output()
+        .expect("the binary runs")
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("twwd-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&d).expect("scratch folder");
+    d
+}
+
+#[test]
+fn the_shipped_profile_is_valid_and_names_the_documentation_wiki() {
+    let p = tool_website_core::profile::parse(include_str!("../profile.tsv")).expect("valid");
+    assert_eq!(p.site, "documentation");
+    assert_eq!(p.tenant, "documentation");
+    assert_eq!(p.pack, "wiki");
+    assert_eq!(p.token_release, None);
+    assert_eq!(p.kinds.len(), 5);
+    let out = tool(&["profile"]);
+    assert!(out.status.success());
+    assert!(String::from_utf8_lossy(&out.stdout).starts_with("site\tdocumentation\n"));
+}
+
+#[test]
+fn init_then_verify_passes_and_a_changed_lock_fails() {
+    let site = scratch("ok").join("documentation");
+    let s = site.to_str().expect("utf-8 path");
+    assert!(tool(&["init", "--site", s, "--date", "2026-12-28"])
+        .status
+        .success());
+    assert!(tool(&["verify", "--site", s]).status.success());
+    assert!(tool(&["site", "check", "--site", s]).status.success());
+    let lock = site.join("site.lock");
+    let text = std::fs::read_to_string(&lock).expect("lock");
+    std::fs::write(&lock, text.replace("pack_release: r1", "pack_release: r2")).expect("edit");
+    let bad = tool(&["verify", "--site", s]);
+    assert_eq!(bad.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("pack_release"));
+}
+
+#[test]
+fn a_folder_with_another_name_is_refused_and_other_commands_reach_the_core() {
+    let other = scratch("bad").join("projects");
+    let out = tool(&[
+        "init",
+        "--site",
+        other.to_str().expect("utf-8 path"),
+        "--date",
+        "2026-12-28",
+    ]);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(!other.exists());
+    let help = tool(&["nonsense"]);
+    assert!(String::from_utf8_lossy(&help.stderr).contains("usage: tool-website-core"));
+}

@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
+
+# Standalone crate, not a workspace member (same pattern as tool-collate): an empty [workspace]
+# table stops cargo inheriting the monorepo root. Command may make it a root member when it registers the unit.
+[workspace]
+
+[package]
+name = "tool-website-wiki-documentation"
+version = "0.1.0"
+edition = "2021"
+description = "Site tool for the documentation wiki: its profile as data (profile.tsv) and a small main that calls tool-website-core for everything else. No site-specific code."
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+tool-website-core = { path = "../tool-website-core" }
+
+[[bin]]
+name = "tool-website-wiki-documentation"
+path = "src/main.rs"
