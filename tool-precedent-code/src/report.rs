@@ -71,10 +71,28 @@ fn row(label: &str, t: &Tally) -> String {
     )
 }
 
-fn skip_lines(s: &Skips, unparsed: usize) -> String {
-    format!(
+/// `unparsed` (braces never closed) and `unread` (left at a work cap, see `items::Limits`) are
+/// counts over every file. The `unread` line appears only when something was left, so the report
+/// of an ordinary tree is unchanged.
+fn skip_lines(s: &Skips, (unparsed, unread): (usize, usize)) -> String {
+    let mut out = format!(
         "skipped: {} folders or links by the walk, {} files in a nested clone, {} generated, {} outside any unit, {} unreadable\nunparsed (braces never closed): {unparsed}\n",
         s.walk, s.nested_clone, s.generated, s.no_unit, s.unreadable
+    );
+    if unread > 0 {
+        let _ = writeln!(
+            out,
+            "unread at the work cap (hostile or huge file; counted, not read): {unread}"
+        );
+    }
+    out
+}
+
+/// Counts over every file: braces never closed, and places left unread at a work cap.
+fn scan_gaps(t: &TreeScan) -> (usize, usize) {
+    (
+        t.files.iter().map(|f| f.scan.unparsed).sum(),
+        t.files.iter().map(|f| f.scan.skipped).sum(),
     )
 }
 
@@ -104,8 +122,8 @@ pub fn items_report(t: &TreeScan, units: bool) -> String {
         }
     }
     out.push_str(&row(&format!("TOTAL ({} units)", m.len()), &total));
-    let unparsed = t.files.iter().map(|f| f.scan.unparsed).sum();
-    out.push_str(&skip_lines(&t.skips, unparsed));
+    let gaps = scan_gaps(t);
+    out.push_str(&skip_lines(&t.skips, gaps));
     let unclassified: usize = t.files.iter().map(|f| f.scan.unsafe_unclassified).sum();
     let _ = writeln!(
         out,
@@ -168,7 +186,7 @@ pub fn copies_report(t: &TreeScan, o: Opts, list: bool, near: Option<f64>) -> St
             ng.len()
         );
     }
-    let unparsed = t.files.iter().map(|f| f.scan.unparsed).sum();
+    let gaps = scan_gaps(t);
     let _ = writeln!(
         out,
         "rule: functions of at least {} lines; tests {}; identical bodies, different units",
@@ -179,7 +197,7 @@ pub fn copies_report(t: &TreeScan, o: Opts, list: bool, near: Option<f64>) -> St
             "left out"
         }
     );
-    out.push_str(&skip_lines(&t.skips, unparsed));
+    out.push_str(&skip_lines(&t.skips, gaps));
     out.push_str(&copies_set_aside(t, o, near, ns.as_ref().map(|x| x.2)));
     if list {
         out.push_str(&names(&gs));
@@ -314,6 +332,19 @@ mod tests {
         assert!(r.contains("TOTAL (1 units)\t1\t2\t1\t1\t0\t0\t0"), "{r}");
         assert!(!r.contains("secret-unit"));
         assert!(items_report(&t, true).contains("secret-unit\t1\t2"));
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn places_left_unread_at_a_work_cap_are_printed_and_a_clean_tree_prints_no_such_line() {
+        let d = scratch();
+        put(&d, "u-a/src/lib.rs", "fn a() {}\n");
+        let mut t = scan_tree(&Root::new(&d).unwrap()).unwrap();
+        assert!(!items_report(&t, false).contains("work cap"));
+        t.files[0].scan.skipped = 3;
+        let r = items_report(&t, false);
+        assert!(r.contains("unread at the work cap"), "{r}");
+        assert!(r.contains("counted, not read): 3\n"), "{r}");
         let _ = std::fs::remove_dir_all(d);
     }
 

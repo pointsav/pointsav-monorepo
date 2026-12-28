@@ -27,7 +27,7 @@
 //! the function's own span, so a nested function is counted in both itself and its parent.
 //! Nothing here recurses and every loop is bounded by the length of the input.
 
-use crate::mask::{at, is_ident, mask};
+use crate::mask::{at, is_ident, mask, Masked};
 use tool_precedent_core::fence::hash;
 
 /// The kinds of `unsafe` item. One table: a new kind is a new variant, a tag and a detector.
@@ -119,6 +119,10 @@ pub struct FileScan {
     pub unparsed: usize,
     /// `unsafe` followed by something this reader does not classify (counted, not dropped).
     pub unsafe_unclassified: usize,
+    /// Places left unread because the file hit a work cap (see [`Limits`]): a source over the
+    /// size cap (counted as 1), braces nested past the nesting cap, headers past the scan budget,
+    /// and functions or `unsafe` items past the body budget or the `unsafe` item cap.
+    pub skipped: usize,
 }
 
 struct Span {
@@ -169,14 +173,190 @@ fn word_end(b: &[u8], i: usize) -> usize {
     j
 }
 
-/// The offset of the `}` that closes the `{` at `open`.
-fn match_brace(b: &[u8], open: usize) -> Option<usize> {
+/// Deepest brace nesting that is paired. A `{` past it is not paired and what it opens is
+/// counted as skipped, so no stack, walk or chain of enclosing items grows with hostile input.
+const MAX_NEST: usize = 2048;
+
+/// Most `unsafe` items kept from one file; later ones are counted as skipped.
+const MAX_UNSAFE: usize = 20_000;
+
+/// Caps on the work one file may cost. A file that hits one is read as far as the cap allows and
+/// the rest is counted in [`FileScan::skipped`]; nothing is dropped without being counted.
+#[derive(Debug, Clone, Copy)]
+pub struct Limits {
+    /// Largest source read at all; a bigger file is skipped whole.
+    pub max_source: usize,
+    /// Total bytes that item-header scans (`fn`, `impl`, attribute targets) may cover in a file.
+    pub head_work: usize,
+    /// Total bytes of function and `unsafe` bodies that may be analysed in a file (a nested body
+    /// is counted again for each item that holds it).
+    pub body_work: usize,
+}
+
+impl Limits {
+    pub const DEFAULT: Limits = Limits {
+        max_source: 32 << 20,
+        head_work: 16 << 20,
+        body_work: 32 << 20,
+    };
+}
+
+/// What the pairing of one `{` found.
+enum Pair {
+    Closed(usize),
+    Unclosed,
+    Capped,
+}
+
+/// Every `{` paired with its `}` in one pass over the masked source, so a lookup costs a binary
+/// search and a hostile file cannot make the reader scan to the end again for each item.
+struct Braces {
+    pairs: Vec<(usize, usize)>,
+    capped: Vec<usize>,
+}
+
+impl Braces {
+    fn new(b: &[u8]) -> Braces {
+        let mut stack: Vec<usize> = vec![];
+        let mut pairs = vec![];
+        let mut capped = vec![];
+        let mut over = 0usize;
+        for (k, &c) in b.iter().enumerate() {
+            if c == b'{' {
+                if stack.len() >= MAX_NEST {
+                    capped.push(k);
+                    over += 1;
+                } else {
+                    stack.push(k);
+                }
+            } else if c == b'}' {
+                if over > 0 {
+                    over -= 1;
+                } else if let Some(o) = stack.pop() {
+                    pairs.push((o, k));
+                }
+            }
+        }
+        pairs.sort_unstable();
+        Braces { pairs, capped }
+    }
+
+    fn pair(&self, open: usize) -> Pair {
+        if let Ok(i) = self.pairs.binary_search_by_key(&open, |p| p.0) {
+            return self
+                .pairs
+                .get(i)
+                .map_or(Pair::Unclosed, |p| Pair::Closed(p.1));
+        }
+        if self.capped.binary_search(&open).is_ok() {
+            Pair::Capped
+        } else {
+            Pair::Unclosed
+        }
+    }
+
+    /// The `}` that closes the `{` at `open`, if paired.
+    fn closed(&self, open: usize) -> Option<usize> {
+        match self.pair(open) {
+            Pair::Closed(k) => Some(k),
+            _ => None,
+        }
+    }
+}
+
+/// How an item header ends.
+enum Head {
+    Brace(usize),
+    Semi(usize),
+    Gone,
+    Capped,
+}
+
+/// The pairing of one file plus what its reads have cost and left unread so far.
+struct Cx<'a> {
+    br: &'a Braces,
+    head_left: usize,
+    unparsed: usize,
+    skipped: usize,
+}
+
+impl<'a> Cx<'a> {
+    fn new(br: &'a Braces, head_left: usize) -> Cx<'a> {
+        Cx {
+            br,
+            head_left,
+            unparsed: 0,
+            skipped: 0,
+        }
+    }
+
+    /// The `}` for the `{` at `open`; a miss is counted (never closed, or past the nesting cap).
+    fn pair(&mut self, open: usize) -> Option<usize> {
+        match self.br.pair(open) {
+            Pair::Closed(k) => Some(k),
+            Pair::Unclosed => {
+                self.unparsed += 1;
+                None
+            }
+            Pair::Capped => {
+                self.skipped += 1;
+                None
+            }
+        }
+    }
+
+    /// The first `{` or `;` at bracket depth 0 at or after `from`. A `{` inside `<...>` (a const
+    /// generic such as `Vec<{ N }>`) is part of the header: it is skipped with its contents. Each
+    /// byte looked at is charged to the file's header budget.
+    fn head(&mut self, b: &[u8], from: usize) -> Head {
+        let (mut depth, mut angle, mut k) = (0usize, 0usize, from);
+        while k < b.len() {
+            if self.head_left == 0 {
+                return Head::Capped;
+            }
+            self.head_left -= 1;
+            let prev = if k == 0 { 0 } else { at(b, k - 1) };
+            match at(b, k) {
+                b'(' | b'[' => depth += 1,
+                b')' | b']' => depth = depth.saturating_sub(1),
+                b'<' if depth == 0 => angle += 1,
+                b'>' if depth == 0 && prev != b'-' => angle = angle.saturating_sub(1),
+                b'{' if depth == 0 && angle == 0 => return Head::Brace(k),
+                b'{' if depth == 0 => match self.br.pair(k) {
+                    Pair::Closed(e) => k = e,
+                    Pair::Unclosed => return Head::Gone,
+                    Pair::Capped => return Head::Capped,
+                },
+                b';' if depth == 0 => return Head::Semi(k),
+                _ => {}
+            }
+            k += 1;
+        }
+        Head::Gone
+    }
+
+    /// From the first `{` or `;` at bracket depth 0 at or after `from`: the `{` offset, if it is
+    /// one. A header that ran out of budget is counted as skipped.
+    fn body_open(&mut self, b: &[u8], from: usize) -> Option<usize> {
+        match self.head(b, from) {
+            Head::Brace(k) => Some(k),
+            Head::Capped => {
+                self.skipped += 1;
+                None
+            }
+            _ => None,
+        }
+    }
+}
+
+/// The `]` that closes the `[` at `open`.
+fn bracket_end(b: &[u8], open: usize) -> Option<usize> {
     let mut depth = 0usize;
     for (k, &c) in b.iter().enumerate().skip(open) {
-        if c == b'{' {
+        if c == b'[' {
             depth += 1;
-        } else if c == b'}' {
-            depth = depth.checked_sub(1)?;
+        } else if c == b']' {
+            depth = depth.saturating_sub(1);
             if depth == 0 {
                 return Some(k);
             }
@@ -185,41 +365,199 @@ fn match_brace(b: &[u8], open: usize) -> Option<usize> {
     None
 }
 
-/// The first `{` or `;` at bracket depth 0 at or after `from`, and whether it is the `{`.
-fn head_end(b: &[u8], from: usize) -> Option<(usize, bool)> {
-    let mut depth = 0usize;
-    for (k, &c) in b.iter().enumerate().skip(from) {
-        match c {
-            b'(' | b'[' => depth += 1,
-            b')' | b']' => depth = depth.saturating_sub(1),
-            b'{' if depth == 0 => return Some((k, true)),
-            b';' if depth == 0 => return Some((k, false)),
-            _ => {}
+/// Does an attribute (its text between `#[` and `]`) mark test code? `test` and any path ending
+/// in `::test` (`tokio::test`, `async_std::test`), and `cfg(...)` when it can only be true in a
+/// test build.
+fn is_test_attr(content: &[u8]) -> bool {
+    let first = skip_space(content, 0);
+    let mut seg = first;
+    loop {
+        let e = word_end(content, seg);
+        let after = skip_space(content, e);
+        if at(content, after) == b':' && at(content, after + 1) == b':' {
+            seg = skip_space(content, after + 2);
+        } else {
+            let name = content.get(seg..e).unwrap_or_default();
+            return name == b"test"
+                || (name == b"cfg"
+                    && seg == first
+                    && at(content, after) == b'('
+                    && cfg_needs_test(content.get(after + 1..).unwrap_or_default()));
         }
     }
-    None
 }
 
-/// From the first `{` or `;` at bracket depth 0 at or after `from`: the `{` offset, if it is one.
-fn body_open(b: &[u8], from: usize) -> Option<usize> {
-    head_end(b, from).and_then(|(k, brace)| brace.then_some(k))
+/// One open `all(...)`, `any(...)`, `not(...)` or other call in a `cfg` predicate.
+struct Frame {
+    op: &'static str,
+    n: usize,
+    any_true: bool,
+    all_true: bool,
 }
 
-/// Regions of `#[cfg(test)]` modules and `#[test]` functions, as (start, end) offsets.
-fn test_regions(bare: &[u8]) -> Vec<(usize, usize)> {
-    let mut out = vec![];
-    for attr in [&b"#[cfg(test)]"[..], &b"#[test]"[..]] {
-        let mut from = 0usize;
-        while let Some(p) = find(bare, attr, from) {
-            from = p + attr.len();
-            if let Some(open) = body_open(bare, from) {
-                if let Some(end) = match_brace(bare, open) {
-                    out.push((p, end));
-                }
+impl Frame {
+    fn new(op: &'static str) -> Frame {
+        Frame {
+            op,
+            n: 0,
+            any_true: false,
+            all_true: true,
+        }
+    }
+
+    fn add(&mut self, v: bool) {
+        self.n += 1;
+        self.any_true |= v;
+        self.all_true &= v;
+    }
+
+    /// True only when every build that makes the predicate true is a test build.
+    fn needs_test(&self) -> bool {
+        match self.op {
+            "all" | "cfg" => self.n > 0 && self.any_true,
+            "any" => self.n > 0 && self.all_true,
+            _ => false,
+        }
+    }
+}
+
+/// The text of a `cfg(` predicate, after its opening parenthesis. Is it true only in a test build?
+/// `test` is; `all(...)` is when one part is; `any(...)` only when every part is (`any(test, x)`
+/// is also true in a non-test build with `x`, so it is not test code); `not(...)` and everything
+/// else (`feature = "..."`, `unix`) are not. Iterative, one frame per open parenthesis.
+fn cfg_needs_test(text: &[u8]) -> bool {
+    let mut stack = vec![Frame::new("cfg")];
+    let mut i = 0usize;
+    while i < text.len() {
+        let byte = at(text, i);
+        if byte == b')' {
+            if stack.len() <= 1 {
+                break;
             }
+            let val = stack.pop().is_some_and(|f| f.needs_test());
+            if let Some(top) = stack.last_mut() {
+                top.add(val);
+            }
+            i += 1;
+        } else if is_ident(byte) {
+            let end = word_end(text, i);
+            let word = text.get(i..end).unwrap_or_default();
+            let next = skip_space(text, end);
+            if at(text, next) == b'(' {
+                let op = match word {
+                    b"all" => "all",
+                    b"any" => "any",
+                    _ => "other",
+                };
+                stack.push(Frame::new(op));
+                i = next + 1;
+            } else {
+                let leaf = word == b"test" && at(text, next) != b'=';
+                if let Some(top) = stack.last_mut() {
+                    top.add(leaf);
+                }
+                i = end;
+            }
+        } else {
+            i += 1;
+        }
+    }
+    stack.first().is_some_and(Frame::needs_test)
+}
+
+/// Regions of test code (a module, function or other item behind a test attribute), as disjoint
+/// sorted (start, end) offsets.
+fn test_regions(bare: &[u8], cx: &mut Cx) -> Vec<(usize, usize)> {
+    let mut out = vec![];
+    let mut i = 0usize;
+    while i < bare.len() {
+        if at(bare, i) != b'#' || at(bare, i + 1) != b'[' {
+            i += 1;
+            continue;
+        }
+        let Some(end) = bracket_end(bare, i + 1) else {
+            break;
+        };
+        if is_test_attr(bare.get(i + 2..end).unwrap_or_default()) {
+            let region = cx
+                .body_open(bare, end + 1)
+                .and_then(|open| cx.br.closed(open));
+            out.extend(region.map(|e| (i, e)));
+        }
+        i = end + 1;
+    }
+    merged(out)
+}
+
+/// Sort and join overlapping regions.
+fn merged(mut v: Vec<(usize, usize)>) -> Vec<(usize, usize)> {
+    v.sort_unstable();
+    let mut out: Vec<(usize, usize)> = vec![];
+    for (a, z) in v {
+        match out.last_mut() {
+            Some(l) if a <= l.1 => l.1 = l.1.max(z),
+            _ => out.push((a, z)),
         }
     }
     out
+}
+
+fn in_test(regions: &[(usize, usize)], off: usize) -> bool {
+    let n = regions.partition_point(|&(a, _)| a <= off);
+    n.checked_sub(1)
+        .and_then(|k| regions.get(k))
+        .is_some_and(|&(_, z)| off <= z)
+}
+
+/// Brace regions that nest properly, indexed by their position in the list they were built from.
+/// `innermost` finds the smallest region around an offset by binary search and a short walk up
+/// the chain of enclosing regions (never longer than `MAX_NEST`), not by looking at every region.
+struct Nest {
+    opens: Vec<usize>,
+    ends: Vec<usize>,
+    idx: Vec<usize>,
+    parent: Vec<Option<usize>>,
+}
+
+impl Nest {
+    fn new(regions: &[(usize, usize)]) -> Nest {
+        let mut ord: Vec<usize> = (0..regions.len()).collect();
+        ord.sort_by_key(|&i| regions.get(i).map_or(0, |r| r.0));
+        let mut nest = Nest {
+            opens: vec![],
+            ends: vec![],
+            idx: vec![],
+            parent: vec![],
+        };
+        let mut stack: Vec<usize> = vec![];
+        for (p, &i) in ord.iter().enumerate() {
+            let (o, z) = regions.get(i).copied().unwrap_or_default();
+            while stack
+                .last()
+                .is_some_and(|&t| nest.ends.get(t).copied().unwrap_or(0) < o)
+            {
+                stack.pop();
+            }
+            nest.parent.push(stack.last().copied());
+            nest.opens.push(o);
+            nest.ends.push(z);
+            nest.idx.push(i);
+            stack.push(p);
+        }
+        nest
+    }
+
+    /// The index (in the list given to `new`) of the smallest region with `open < off < end`.
+    fn innermost(&self, off: usize) -> Option<usize> {
+        let mut cur = self.opens.partition_point(|&o| o < off).checked_sub(1);
+        while let Some(c) = cur {
+            if off < self.ends.get(c).copied().unwrap_or(0) {
+                return self.idx.get(c).copied();
+            }
+            cur = self.parent.get(c).copied().flatten();
+        }
+        None
+    }
 }
 
 fn find(hay: &[u8], needle: &[u8], from: usize) -> Option<usize> {
@@ -242,8 +580,26 @@ fn count(hay: &[u8], needle: &[u8], word_start: bool) -> usize {
     n
 }
 
-/// Does `body` call `name(` as a plain call, `self.name(` or `Self::name(`?
-fn calls_itself(body: &[u8], name: &str) -> bool {
+/// Is the call whose name starts right after `head` written as `Owner::`, the type of the
+/// enclosing `impl`? A path in front of it (`m::Owner::`) or a method call on a value does not
+/// count: it could be a different type of the same name.
+fn owner_call(head: &[u8], owner: &[u8]) -> bool {
+    let Some(path) = head.strip_suffix(b"::") else {
+        return false;
+    };
+    if owner.is_empty() || !path.ends_with(owner) {
+        return false;
+    }
+    let before = path
+        .len()
+        .checked_sub(owner.len() + 1)
+        .map_or(0, |k| at(path, k));
+    !is_ident(before) && before != b':' && before != b'.'
+}
+
+/// Does `body` call `name(` as a plain call, `self.name(`, `Self::name(` or, inside an `impl`,
+/// `Owner::name(` with `Owner` the impl's own type (`owner`, empty outside an `impl`)?
+fn calls_itself(body: &[u8], name: &str, owner: &[u8]) -> bool {
     let pat = name.as_bytes();
     let mut from = 0usize;
     while let Some(p) = find(body, pat, from) {
@@ -256,7 +612,8 @@ fn calls_itself(body: &[u8], name: &str) -> bool {
         let head = body.get(..p).unwrap_or_default();
         let head = head.trim_ascii_end();
         let plain = !head.ends_with(b".") && !head.ends_with(b"::") && !head.ends_with(b"fn");
-        if plain || head.ends_with(b"self.") || head.ends_with(b"Self::") {
+        if plain || head.ends_with(b"self.") || head.ends_with(b"Self::") || owner_call(head, owner)
+        {
             return true;
         }
     }
@@ -314,8 +671,13 @@ fn fingerprint(code: &[u8]) -> (String, usize) {
     (hash(&String::from_utf8_lossy(&norm)), norm.len())
 }
 
+/// Is the identifier starting at `i` written with the `r#` prefix (a raw identifier)?
+fn is_raw(b: &[u8], i: usize) -> bool {
+    i >= 2 && at(b, i - 1) == b'#' && at(b, i - 2) == b'r'
+}
+
 /// Find every `fn` with a body.
-fn spans(bare: &[u8], unparsed: &mut usize) -> Vec<Span> {
+fn spans(bare: &[u8], cx: &mut Cx) -> Vec<Span> {
     let mut fns = vec![];
     let mut i = 0usize;
     while i < bare.len() {
@@ -324,14 +686,9 @@ fn spans(bare: &[u8], unparsed: &mut usize) -> Vec<Span> {
             continue;
         }
         let e = word_end(bare, i);
-        if bare.get(i..e).unwrap_or_default() == b"fn" {
-            if let Some(name) = fn_name(bare, e) {
-                push_span(
-                    bare,
-                    &mut fns,
-                    (i, skip_space(bare, e) + name.len(), name),
-                    unparsed,
-                );
+        if bare.get(i..e).unwrap_or_default() == b"fn" && !is_raw(bare, i) {
+            if let Some((name, ne)) = fn_name(bare, e) {
+                push_span(bare, &mut fns, (i, ne, name), cx);
             }
         }
         i = e;
@@ -339,12 +696,18 @@ fn spans(bare: &[u8], unparsed: &mut usize) -> Vec<Span> {
     fns
 }
 
-/// The name after a `fn` keyword ending at `after_fn`; `None` for a fn-pointer type.
-fn fn_name(b: &[u8], after_fn: usize) -> Option<String> {
+/// The name after a `fn` keyword ending at `after_fn` and where it ends; `None` for a fn-pointer
+/// type. A raw identifier keeps its `r#` (`r#fn`), a non-ASCII name is whole (`größe`).
+fn fn_name(b: &[u8], after_fn: usize) -> Option<(String, usize)> {
     let s = skip_space(b, after_fn);
-    let ne = word_end(b, s);
+    let st = if at(b, s) == b'r' && at(b, s + 1) == b'#' {
+        s + 2
+    } else {
+        s
+    };
+    let ne = word_end(b, st);
     let name = String::from_utf8_lossy(b.get(s..ne).unwrap_or_default()).into_owned();
-    (!name.is_empty() && !at(b, s).is_ascii_digit()).then_some(name)
+    (ne > st && !at(b, st).is_ascii_digit()).then_some((name, ne))
 }
 
 fn word_at(b: &[u8], i: usize) -> &[u8] {
@@ -377,57 +740,64 @@ fn skip_abi(b: &[u8], i: usize) -> usize {
 }
 
 /// What the scan of one file collects while it looks for `unsafe` items.
-#[derive(Default)]
-struct Found {
+struct Found<'a> {
     spans: Vec<USpan>,
-    unparsed: usize,
+    cx: Cx<'a>,
     unclassified: usize,
 }
 
-impl Found {
+impl Found<'_> {
+    /// Keep one item, up to `MAX_UNSAFE` of them; later ones are counted as skipped.
+    fn add(&mut self, u: USpan) {
+        if self.spans.len() < MAX_UNSAFE {
+            self.spans.push(u);
+        } else {
+            self.cx.skipped += 1;
+        }
+    }
+
     /// An item with a braced body that starts its text at `head` and has its `{` at `open`.
-    fn braced(&mut self, b: &[u8], (kind, kw, head, open): (UnsafeKind, usize, usize, usize)) {
-        match match_brace(b, open) {
-            Some(end) => self.spans.push(USpan {
+    fn braced(&mut self, (kind, kw, head, open): (UnsafeKind, usize, usize, usize)) {
+        if let Some(end) = self.cx.pair(open) {
+            self.add(USpan {
                 kind,
                 kw,
                 head,
                 open,
                 end,
                 name: String::new(),
-            }),
-            None => self.unparsed += 1,
+            });
         }
     }
 
     /// `unsafe fn NAME`, with a body or as a declaration (`;`).
     fn function(&mut self, b: &[u8], kw: usize, after_fn: usize) {
-        let Some(name) = fn_name(b, after_fn) else {
+        let Some((name, from)) = fn_name(b, after_fn) else {
             return;
         };
-        let from = skip_space(b, after_fn) + name.len();
-        match head_end(b, from) {
-            Some((k, false)) => self.spans.push(USpan {
-                kind: UnsafeKind::Fn,
-                kw,
-                head: kw,
-                open: k,
-                end: k,
-                name,
-            }),
-            Some((k, true)) => match match_brace(b, k) {
-                Some(end) => self.spans.push(USpan {
-                    kind: UnsafeKind::Fn,
-                    kw,
-                    head: kw,
-                    open: k,
-                    end,
-                    name,
-                }),
-                None => self.unparsed += 1,
+        let (open, end) = match self.cx.head(b, from) {
+            Head::Semi(k) => (k, k),
+            Head::Brace(k) => match self.cx.pair(k) {
+                Some(end) => (k, end),
+                None => return,
             },
-            None => self.unparsed += 1,
-        }
+            Head::Gone => {
+                self.cx.unparsed += 1;
+                return;
+            }
+            Head::Capped => {
+                self.cx.skipped += 1;
+                return;
+            }
+        };
+        self.add(USpan {
+            kind: UnsafeKind::Fn,
+            kw,
+            head: kw,
+            open,
+            end,
+            name,
+        });
     }
 
     /// The `unsafe` keyword at `kw` (ending at `e`): classify it by what follows.
@@ -440,7 +810,7 @@ impl Found {
                 if word_at(b, t) == b"fn" {
                     self.function(b, kw, t + 2);
                 } else if at(b, t) == b'{' {
-                    self.braced(b, (UnsafeKind::Extern, kw, s, t));
+                    self.braced((UnsafeKind::Extern, kw, s, t));
                 } else {
                     self.unclassified += 1;
                 }
@@ -450,16 +820,17 @@ impl Found {
             b"auto" if word_at(b, skip_space(b, s + 4)) == b"trait" => {
                 self.header_item(b, UnsafeKind::Trait, kw, s);
             }
-            _ if at(b, s) == b'{' => self.braced(b, (UnsafeKind::Block, kw, kw, s)),
+            _ if at(b, s) == b'{' => self.braced((UnsafeKind::Block, kw, kw, s)),
             _ if at(b, s) == b'(' => {} // an `unsafe(...)` wrapper: read with its attribute
             _ => self.unclassified += 1,
         }
     }
 
     fn header_item(&mut self, b: &[u8], kind: UnsafeKind, kw: usize, from: usize) {
-        match body_open(b, from) {
-            Some(open) => self.braced(b, (kind, kw, kw, open)),
-            None => self.unparsed += 1,
+        match self.cx.head(b, from) {
+            Head::Brace(open) => self.braced((kind, kw, kw, open)),
+            Head::Capped => self.cx.skipped += 1,
+            Head::Semi(_) | Head::Gone => self.cx.unparsed += 1,
         }
     }
 }
@@ -486,12 +857,18 @@ fn is_unsafe_attr(content: &[u8]) -> bool {
     false
 }
 
+/// Farthest an attribute's closing `]` is looked for when reading the item it sits on.
+const ATTR_REACH: usize = 4096;
+
 /// The name of the `fn` or `static` an attribute sits on (empty if none is near).
 fn attr_target(b: &[u8], from: usize) -> String {
     let mut i = skip_space(b, from);
     for _ in 0..24 {
         if at(b, i) == b'#' {
-            let Some(close) = b.get(i..).and_then(|r| r.iter().position(|&c| c == b']')) else {
+            let Some(close) = b
+                .get(i..)
+                .and_then(|r| r.iter().take(ATTR_REACH).position(|&c| c == b']'))
+            else {
                 return String::new();
             };
             i = skip_space(b, i + close + 1);
@@ -517,32 +894,19 @@ fn attr_target(b: &[u8], from: usize) -> String {
 }
 
 /// Attributes that export or place code: `#[ ... ]` (not `#![ ... ]`), bracket-matched.
-fn attributes(bare: &[u8], found: &mut Found) {
+fn attributes(bare: &[u8], found: &mut Found<'_>) {
     let mut i = 0usize;
     while i < bare.len() {
         if at(bare, i) != b'#' || at(bare, i + 1) != b'[' {
             i += 1;
             continue;
         }
-        let mut depth = 0usize;
-        let mut end = None;
-        for (k, &c) in bare.iter().enumerate().skip(i + 1) {
-            if c == b'[' {
-                depth += 1;
-            } else if c == b']' {
-                depth = depth.saturating_sub(1);
-                if depth == 0 {
-                    end = Some(k);
-                    break;
-                }
-            }
-        }
-        let Some(end) = end else {
-            found.unparsed += 1;
+        let Some(end) = bracket_end(bare, i + 1) else {
+            found.cx.unparsed += 1;
             return;
         };
         if is_unsafe_attr(bare.get(i + 2..end).unwrap_or_default()) {
-            found.spans.push(USpan {
+            found.add(USpan {
                 kind: UnsafeKind::Attr,
                 kw: i,
                 head: i,
@@ -556,8 +920,12 @@ fn attributes(bare: &[u8], found: &mut Found) {
 }
 
 /// Every `unsafe` item in the masked source.
-fn unsafe_spans(bare: &[u8]) -> Found {
-    let mut found = Found::default();
+fn unsafe_spans<'a>(bare: &[u8], br: &'a Braces, head_work: usize) -> Found<'a> {
+    let mut found = Found {
+        spans: vec![],
+        cx: Cx::new(br, head_work),
+        unclassified: 0,
+    };
     let mut i = 0usize;
     while i < bare.len() {
         if !is_ident(at(bare, i)) {
@@ -566,13 +934,13 @@ fn unsafe_spans(bare: &[u8]) -> Found {
         }
         let e = word_end(bare, i);
         let word = bare.get(i..e).unwrap_or_default();
-        let raw = prev_byte(bare, i) == b'#' && at(bare, i.saturating_sub(2)) == b'r';
+        let raw = is_raw(bare, i);
         if word == b"unsafe" && !raw {
             found.keyword(bare, i, e);
         } else if word == b"extern" && !raw && prev_word(bare, i) != b"unsafe" {
             let t = skip_abi(bare, skip_space(bare, e));
             if at(bare, t) == b'{' {
-                found.braced(bare, (UnsafeKind::Extern, i, i, t));
+                found.braced((UnsafeKind::Extern, i, i, t));
             }
         }
         i = e;
@@ -591,14 +959,6 @@ fn unsafe_spans(bare: &[u8]) -> Found {
             && blocks.iter().any(|&(a, z)| a < u.kw && u.end < z))
     });
     found
-}
-
-fn prev_byte(b: &[u8], i: usize) -> u8 {
-    if i == 0 {
-        0
-    } else {
-        at(b, i - 1)
-    }
 }
 
 /// `code` with every `unsafe(` wrapper and its closing `)` removed, so an attribute written for
@@ -697,85 +1057,295 @@ fn push_span(
     bare: &[u8],
     fns: &mut Vec<Span>,
     (kw, ne, name): (usize, usize, String),
-    unparsed: &mut usize,
+    cx: &mut Cx,
 ) {
-    if let Some(open) = body_open(bare, ne) {
-        match match_brace(bare, open) {
-            Some(end) => fns.push(Span {
+    if let Some(open) = cx.body_open(bare, ne) {
+        if let Some(end) = cx.pair(open) {
+            fns.push(Span {
                 kw,
                 open,
                 end,
                 name,
-            }),
-            None => *unparsed += 1,
+            });
         }
     }
 }
 
-/// The innermost function that contains `off`.
-fn enclosing(fns: &[Span], off: usize) -> Option<&Span> {
-    fns.iter()
-        .filter(|f| f.open < off && off < f.end)
-        .min_by_key(|f| f.end - f.open)
+/// An `impl` block: its braces and the name of the type it is for (empty when not readable).
+struct Impl {
+    open: usize,
+    end: usize,
+    ty: Vec<u8>,
 }
 
-/// Read one source file.
-#[must_use]
-pub fn scan(src: &str) -> FileScan {
-    let m = mask(src);
-    let starts = line_starts(src.as_bytes());
-    let tests = test_regions(&m.bare);
-    let mut out = FileScan::default();
-    let fns = spans(&m.bare, &mut out.unparsed);
-    let is_test = |off: usize| tests.iter().any(|&(a, z)| a <= off && off <= z);
-    for f in &fns {
-        let body = m.bare.get(f.open..=f.end).unwrap_or_default();
-        let (fp, norm_len) = fingerprint(m.code.get(f.open..=f.end).unwrap_or_default());
-        out.items.push(Item {
+/// Is an `impl` keyword at `i` at the start of an item (not `impl Trait` in a type)?
+fn at_item_start(b: &[u8], i: usize) -> bool {
+    let mut j = i;
+    while j > 0 && at(b, j - 1).is_ascii_whitespace() {
+        j -= 1;
+    }
+    j == 0
+        || matches!(at(b, j - 1), b'}' | b'{' | b';' | b']')
+        || matches!(prev_word(b, i), b"unsafe" | b"default")
+}
+
+/// The offset just past the `>` that closes the `<` at `i`.
+fn angle_close(h: &[u8], i: usize) -> usize {
+    let mut depth = 0usize;
+    for (k, &c) in h.iter().enumerate().skip(i) {
+        if c == b'<' {
+            depth += 1;
+        } else if c == b'>' && at(h, k.saturating_sub(1)) != b'-' {
+            depth = depth.saturating_sub(1);
+            if depth == 0 {
+                return k + 1;
+            }
+        }
+    }
+    h.len()
+}
+
+/// Where the type of `impl Trait for TYPE` starts (after the `for`), if the header has one.
+fn after_for(hdr: &[u8], from: usize) -> Option<usize> {
+    let (mut angle, mut i) = (0usize, from);
+    while i < hdr.len() {
+        let byte = at(hdr, i);
+        if is_ident(byte) {
+            let end = word_end(hdr, i);
+            let word = hdr.get(i..end).unwrap_or_default();
+            if word == b"where" {
+                return None;
+            }
+            if word == b"for" && angle == 0 && at(hdr, skip_space(hdr, end)) != b'<' {
+                return Some(end);
+            }
+            i = end;
+        } else {
+            match byte {
+                b'<' => angle += 1,
+                b'>' if at(hdr, i.saturating_sub(1)) != b'-' => angle = angle.saturating_sub(1),
+                _ => {}
+            }
+            i += 1;
+        }
+    }
+    None
+}
+
+/// The last segment of the first path in `t`, past `&`, `*`, lifetimes, `dyn`, `mut` and `const`.
+fn path_last(t: &[u8]) -> Vec<u8> {
+    let mut i = skip_space(t, 0);
+    loop {
+        match at(t, i) {
+            b'&' | b'*' => i = skip_space(t, i + 1),
+            b'\'' => i = skip_space(t, word_end(t, i + 1)),
+            b'(' | b'[' | 0 => return vec![],
+            _ => {
+                let e = word_end(t, i);
+                if matches!(t.get(i..e), Some(b"dyn" | b"mut" | b"const")) {
+                    i = skip_space(t, e);
+                } else {
+                    break;
+                }
+            }
+        }
+    }
+    let mut seg = i..word_end(t, i);
+    loop {
+        let n = skip_space(t, seg.end);
+        if at(t, n) == b':' && at(t, n + 1) == b':' {
+            let s = skip_space(t, n + 2);
+            seg = s..word_end(t, s);
+        } else {
+            return t.get(seg).unwrap_or_default().to_vec();
+        }
+    }
+}
+
+/// The type an `impl` header is for: `impl<T> Tr for Foo<T> where ...` and `impl Foo` give `Foo`.
+fn impl_type(h: &[u8]) -> Vec<u8> {
+    let mut i = skip_space(h, 0);
+    if at(h, i) == b'<' {
+        i = skip_space(h, angle_close(h, i));
+    }
+    path_last(h.get(after_for(h, i).unwrap_or(i)..).unwrap_or_default())
+}
+
+/// Every `impl` block with a body.
+fn impl_blocks(bare: &[u8], cx: &mut Cx) -> Vec<Impl> {
+    let mut v = vec![];
+    let mut i = 0usize;
+    while i < bare.len() {
+        if !is_ident(at(bare, i)) {
+            i += 1;
+            continue;
+        }
+        let e = word_end(bare, i);
+        if bare.get(i..e) == Some(b"impl") && !is_raw(bare, i) && at_item_start(bare, i) {
+            if let Some(open) = cx.body_open(bare, e) {
+                if let Some(end) = cx.br.closed(open) {
+                    let ty = impl_type(bare.get(e..open).unwrap_or_default());
+                    v.push(Impl { open, end, ty });
+                }
+            }
+        }
+        i = e;
+    }
+    v
+}
+
+/// What is charged against the body budget of one file, and what that left unread.
+struct Work {
+    left: usize,
+    skipped: usize,
+}
+
+impl Work {
+    /// Charge `n` bytes of body; `false` (and counted) when the budget cannot pay.
+    fn take(&mut self, n: usize) -> bool {
+        if n > self.left {
+            self.skipped += 1;
+            false
+        } else {
+            self.left -= n;
+            true
+        }
+    }
+}
+
+/// One masked file with the regions the item builders look things up in.
+struct Reader<'a> {
+    m: &'a Masked,
+    starts: Vec<usize>,
+    tests: Vec<(usize, usize)>,
+    fns: Vec<Span>,
+    nest: Nest,
+}
+
+impl Reader<'_> {
+    /// The type of the `impl` a function is a method of (empty for a free or nested function).
+    fn owner<'b>(&self, f: &Span, impls: &'b [Impl], inest: &Nest) -> &'b [u8] {
+        let Some(im) = inest.innermost(f.kw).and_then(|k| impls.get(k)) else {
+            return &[];
+        };
+        let nested = self
+            .nest
+            .innermost(f.kw)
+            .and_then(|p| self.fns.get(p))
+            .is_some_and(|p| p.open > im.open);
+        if nested {
+            &[]
+        } else {
+            &im.ty
+        }
+    }
+
+    fn fn_item(&self, f: &Span, owner: &[u8]) -> Item {
+        let body = self.m.bare.get(f.open..=f.end).unwrap_or_default();
+        let code = self.m.code.get(f.open..=f.end).unwrap_or_default();
+        let (fp, norm_len) = fingerprint(code);
+        Item {
             kind: Kind::Fn,
             name: f.name.clone(),
-            line: line_of(&starts, f.kw),
-            end_line: line_of(&starts, f.end),
+            line: line_of(&self.starts, f.kw),
+            end_line: line_of(&self.starts, f.end),
             fp,
             norm_len,
-            test: is_test(f.kw),
+            test: in_test(&self.tests, f.kw),
             unwraps: count(body, b".unwrap(", false) + count(body, b".expect(", false),
             panics: ["panic!", "unreachable!", "todo!", "unimplemented!"]
                 .iter()
                 .map(|n| count(body, n.as_bytes(), true))
                 .sum(),
-            recursive: calls_itself(body.get(1..).unwrap_or_default(), &f.name),
-            shingles: shingles(m.code.get(f.open..=f.end).unwrap_or_default()),
-        });
+            recursive: calls_itself(body.get(1..).unwrap_or_default(), &f.name, owner),
+            shingles: shingles(code),
+        }
     }
-    let found = unsafe_spans(&m.bare);
-    out.unparsed += found.unparsed;
-    out.unsafe_unclassified = found.unclassified;
-    for u in &found.spans {
-        let owner = enclosing(&fns, u.open)
+
+    fn fn_items(&self, impls: &[Impl], work: &mut Work, out: &mut FileScan) {
+        let inest = Nest::new(&impls.iter().map(|i| (i.open, i.end)).collect::<Vec<_>>());
+        for f in &self.fns {
+            if work.take(f.end + 1 - f.open) {
+                let owner = self.owner(f, impls, &inest);
+                out.items.push(self.fn_item(f, owner));
+            }
+        }
+    }
+
+    fn unsafe_item(&self, u: &USpan, all: &[USpan]) -> Item {
+        let owner = self
+            .nest
+            .innermost(u.open)
+            .and_then(|k| self.fns.get(k))
             .map(|f| f.name.as_str())
             .unwrap_or_default();
-        let (fp, norm_len) = unsafe_key(&m.code, u, &found.spans, owner);
+        let code = &self.m.code;
+        let (fp, norm_len) = unsafe_key(code, u, all, owner);
         let name = match u.kind {
             UnsafeKind::Block => owner.to_string(),
             UnsafeKind::Fn => u.name.clone(),
-            UnsafeKind::Attr => format!("{} {}", display(&m.code, u.head, u.end + 1), u.name),
-            _ => display(&m.code, u.head, u.open.max(u.head)),
+            UnsafeKind::Attr => format!("{} {}", display(code, u.head, u.end + 1), u.name),
+            _ => display(code, u.head, u.open.max(u.head)),
         };
-        out.items.push(Item {
+        Item {
             kind: Kind::Unsafe(u.kind),
             name,
-            line: line_of(&starts, u.kw),
-            end_line: line_of(&starts, u.end),
+            line: line_of(&self.starts, u.kw),
+            end_line: line_of(&self.starts, u.end),
             fp,
             norm_len,
-            test: is_test(u.kw),
+            test: in_test(&self.tests, u.kw),
             unwraps: 0,
             panics: 0,
             recursive: false,
             shingles: vec![],
-        });
+        }
     }
+}
+
+/// Read one source file.
+#[must_use]
+pub fn scan(src: &str) -> FileScan {
+    scan_with(src, &Limits::DEFAULT)
+}
+
+/// Read one source file under the given work caps.
+#[must_use]
+pub fn scan_with(src: &str, lim: &Limits) -> FileScan {
+    if src.len() > lim.max_source {
+        return FileScan {
+            skipped: 1,
+            ..FileScan::default()
+        };
+    }
+    let m = mask(src);
+    let br = Braces::new(&m.bare);
+    let mut cx = Cx::new(&br, lim.head_work);
+    let tests = test_regions(&m.bare, &mut cx);
+    let fns = spans(&m.bare, &mut cx);
+    let impls = impl_blocks(&m.bare, &mut cx);
+    let rd = Reader {
+        m: &m,
+        starts: line_starts(src.as_bytes()),
+        tests,
+        nest: Nest::new(&fns.iter().map(|f| (f.open, f.end)).collect::<Vec<_>>()),
+        fns,
+    };
+    let mut work = Work {
+        left: lim.body_work,
+        skipped: 0,
+    };
+    let mut out = FileScan::default();
+    rd.fn_items(&impls, &mut work, &mut out);
+    let found = unsafe_spans(&m.bare, &br, lim.head_work);
+    for u in &found.spans {
+        if work.take((u.end + 1).saturating_sub(u.head)) {
+            out.items.push(rd.unsafe_item(u, &found.spans));
+        }
+    }
+    out.unparsed = cx.unparsed + found.cx.unparsed;
+    out.unsafe_unclassified = found.unclassified;
+    out.skipped = cx.skipped + found.cx.skipped + work.skipped;
     out
 }
 
@@ -1015,5 +1585,301 @@ mod tests {
         let s = scan("fn a() { if x {\n");
         assert!(s.items.is_empty());
         assert_eq!(s.unparsed, 1);
+    }
+
+    // ---- scheduled scanner defects 8, 9, 10, 11 ----
+
+    #[test]
+    fn braces_inside_generics_are_not_the_function_body() {
+        let s = "fn f<T: Fn() -> Vec<{ N }>>() { a(); }\n\
+                 fn g() where T: A<{ 1 + 2 }> { b(); }\n\
+                 fn h<const N: usize>(x: [u8; { N }]) -> [u8; { N }] { c(); }\n\
+                 fn k() -> Result<[u8; { N }], E> where [u8; { N }]: Sized { d(); }\n\
+                 impl S<{ 3 }> { fn m(&self) { e(); } }\n";
+        let v = fns(s);
+        let names: Vec<_> = v.iter().map(|i| i.name.as_str()).collect();
+        assert_eq!(names, ["f", "g", "h", "k", "m"]);
+        for (item, body) in v.iter().zip(["a", "b", "c", "d", "e"]) {
+            let plain = fns(&format!("fn q() {{ {body}(); }}"));
+            assert_eq!(item.fp, plain[0].fp, "{}", item.name);
+        }
+        let u = of(
+            "unsafe fn u<T: A<{ N }>>() {\n    x();\n}\n",
+            UnsafeKind::Fn,
+        );
+        assert_eq!(u[0].end_line, 3);
+        let t = fns("#[test]\nfn t<T: A<{ N }>>() { x.unwrap(); }\nfn after() {}\n");
+        assert!((t[0].test, t[0].unwraps) == (true, 1) && !t[1].test);
+    }
+
+    #[test]
+    fn a_comparison_or_arrow_in_a_header_does_not_hide_the_body() {
+        let s = "fn a() -> impl Fn(u8) -> u8 { b(); }\nfn c() -> Option<Box<dyn Fn() -> u8>> { d(); }\n\
+                 const X: bool = 1 < 2;\nfn e() { f(); }\n";
+        let v = fns(s);
+        assert_eq!(v.len(), 3);
+        assert_eq!(v[2].end_line, 4);
+    }
+
+    #[test]
+    fn non_ascii_names_are_whole_and_raw_identifiers_are_read() {
+        let s = "fn größe() { größe(); }\nfn r#fn() { r#fn(); }\nfn 名前(x: u8) { let é = 1; }\n\
+                 unsafe fn ünsafe() {}\nfn after() {}\nlet x = r#fn + 1;\n";
+        let v = fns(s);
+        let names: Vec<_> = v.iter().map(|i| i.name.as_str()).collect();
+        assert_eq!(names, ["größe", "r#fn", "名前", "ünsafe", "after"]);
+        assert!(v[0].recursive && v[1].recursive && !v[2].recursive);
+        let u = of(s, UnsafeKind::Fn);
+        assert_eq!(u[0].name, "ünsafe");
+        // a name that merely ends in a keyword is not a keyword
+        assert!(fns("fn a() { let éfn = 1; let s = 2; }").len() == 1);
+        assert!(fns("fn a() { let ünsafe = 1; let b = { 2 }; }").len() == 1);
+        assert!(scan("let ünsafe = { 1 };").items.is_empty());
+    }
+
+    #[test]
+    fn c_raw_strings_hide_braces_and_unsafe() {
+        let s = "fn a() { let s = cr#\"x \" { unsafe { y\"#; let t = cr\"}\"; let u = c\"{\"; }\nfn b() {}\n";
+        let v = scan(s);
+        let names: Vec<_> = v.items.iter().map(|i| i.name.as_str()).collect();
+        assert_eq!(names, ["a", "b"]);
+        assert_eq!(v.items[0].end_line, 1);
+        assert_eq!((v.unparsed, v.unsafe_unclassified), (0, 0));
+    }
+
+    #[test]
+    fn test_attributes_with_cfg_predicates_and_paths() {
+        let s = "#[cfg(all(test, feature = \"x\"))]\nfn a() {}\n#[cfg( test )]\nfn b() {}\n\
+                 #[tokio::test]\nasync fn c() {}\n#[tokio::test(flavor = \"multi_thread\")]\nasync fn d() {}\n\
+                 #[async_std::test]\nfn e() {}\n#[cfg(not(test))]\nfn f() {}\n\
+                 #[cfg(any(test, feature = \"x\"))]\nfn g() {}\n#[cfg(all(not(test), unix))]\nfn h() {}\n\
+                 #[cfg(feature = \"test\")]\nfn i() {}\n#[cfg(any(test, test))]\nfn j() {}\n\
+                 #[cfg(all(unix, any(test, windows)))]\nfn k() {}\n#[cfg(all(unix, all(test)))]\nfn l() {}\n\
+                 #[cfg_attr(test, derive(Debug))]\nfn m() {}\n#[rstest]\nfn n() {}\n\
+                 #[cfg(not(all(test, unix)))]\nfn o() {}\nfn z() {}\n";
+        let v = fns(s);
+        let got: Vec<(&str, bool)> = v.iter().map(|i| (i.name.as_str(), i.test)).collect();
+        let want = [
+            ("a", true),
+            ("b", true),
+            ("c", true),
+            ("d", true),
+            ("e", true),
+            ("f", false),
+            ("g", false),
+            ("h", false),
+            ("i", false),
+            ("j", true),
+            ("k", false),
+            ("l", true),
+            ("m", false),
+            ("n", false),
+            ("o", false),
+            ("z", false),
+        ];
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn qualified_recursion_is_counted_only_for_the_own_type() {
+        let s = "impl Foo { fn name(&self) { Foo::name(self); } fn two(&self) { Self::two(self); }\n\
+                 fn three() { Bar::three(); } fn four() { Foo::four() } fn len(&self) -> usize { self.inner.len() }\n\
+                 fn seven() { m::Foo::seven(); } fn eight() { fn nine() { Foo::nine(); } } }\n\
+                 impl<T: Clone> Tr for &'a Wrapper<T> where T: Copy { fn five() { Wrapper::five() } }\n\
+                 fn six() { Foo::six(); }\n\
+                 impl Foo { fn ten(&self) { self.ten(); } fn eleven(&self) { x.eleven(); } }\n\
+                 fn twelve(x: impl Fn()) { Foo::twelve(); }\n";
+        let v = fns(s);
+        let got: Vec<(&str, bool)> = v.iter().map(|i| (i.name.as_str(), i.recursive)).collect();
+        let want = [
+            ("name", true),
+            ("two", true),
+            ("three", false),
+            ("four", true),
+            ("len", false),
+            ("seven", false),
+            ("eight", false),
+            ("nine", false),
+            ("five", true),
+            ("six", false),
+            ("ten", true),
+            ("eleven", false),
+            ("twelve", false),
+        ];
+        assert_eq!(got, want);
+    }
+
+    // ---- scheduled scanner defect 7: work caps ----
+
+    fn nested(depth: usize) -> String {
+        let mut s = "fn a() {".repeat(depth);
+        s.push_str(&"}".repeat(depth));
+        s
+    }
+
+    #[test]
+    fn a_body_budget_stops_nested_work_and_counts_what_it_left() {
+        let s = nested(200);
+        let small = Limits {
+            body_work: 4_000,
+            ..Limits::DEFAULT
+        };
+        let capped = scan_with(&s, &small);
+        assert!(capped.skipped > 0 && !capped.items.is_empty());
+        assert_eq!(capped.items.len() + capped.skipped, 200);
+        let whole = scan(&s);
+        assert_eq!(
+            (whole.items.len(), whole.skipped, whole.unparsed),
+            (200, 0, 0)
+        );
+    }
+
+    #[test]
+    fn nesting_past_the_cap_is_counted_not_followed() {
+        let s = nested(MAX_NEST + 500);
+        let small = Limits {
+            body_work: 1 << 20,
+            ..Limits::DEFAULT
+        };
+        let sc = scan_with(&s, &small);
+        assert!(sc.skipped >= 500, "{}", sc.skipped);
+        assert!(sc.items.len() <= MAX_NEST);
+        assert_eq!(sc.unparsed, 0);
+    }
+
+    #[test]
+    fn header_scans_have_a_budget() {
+        // 20,000 unclosed `fn f(` would each scan to the end of the file: quadratic work.
+        let s = "fn f( ".repeat(20_000);
+        let small = Limits {
+            head_work: 1 << 20,
+            ..Limits::DEFAULT
+        };
+        let sc = scan_with(&s, &small);
+        assert!(sc.skipped > 0 && sc.items.is_empty());
+        // and a flood of attributes with no body behind them
+        let t = "#[test] ".repeat(20_000);
+        assert!(scan_with(&t, &small).skipped > 0);
+        // with the default budget the same input still ends
+        assert!(scan(&s).skipped > 0);
+    }
+
+    #[test]
+    fn a_source_over_the_size_cap_is_skipped_whole_and_counted() {
+        let lim = Limits {
+            max_source: 10,
+            ..Limits::DEFAULT
+        };
+        let sc = scan_with("fn a() {}\nfn b() {}\n", &lim);
+        assert!(sc.items.is_empty());
+        assert_eq!(sc.skipped, 1);
+        assert_eq!(scan_with("fn a() {}", &lim).skipped, 0);
+    }
+
+    #[test]
+    fn many_items_in_one_file_stay_linear() {
+        let one = "fn a() { unsafe { x() } }\n";
+        let s = one.repeat(10_000);
+        let sc = scan(&s);
+        assert_eq!(sc.items.len(), 20_000);
+        assert_eq!(sc.skipped, 0);
+        let over = "unsafe { x() }\n".repeat(MAX_UNSAFE + 5);
+        let sc = scan(&over);
+        assert_eq!((sc.items.len(), sc.skipped), (MAX_UNSAFE, 5));
+    }
+
+    // ---- no panic, no hang on hostile input ----
+
+    struct Xorshift(u64);
+
+    impl Xorshift {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+        fn below(&mut self, n: usize) -> usize {
+            usize::try_from(self.next() % u64::try_from(n).unwrap()).unwrap()
+        }
+    }
+
+    const FRAGMENTS: [&str; 44] = [
+        "fn ",
+        "unsafe ",
+        "{",
+        "}",
+        "(",
+        ")",
+        "<",
+        ">",
+        "[",
+        "]",
+        "\"",
+        "'",
+        "r#\"",
+        "\"#",
+        "/*",
+        "*/",
+        "//",
+        "#[test]",
+        "#[cfg(",
+        "all(test, x)",
+        "not(test)",
+        "impl ",
+        "größe",
+        "r#fn",
+        "cr\"",
+        "cr#\"",
+        "c\"",
+        "->",
+        "::",
+        ";",
+        "\n",
+        "#[no_mangle]",
+        "extern \"C\" {",
+        "名前",
+        "unsafe fn f() { unsafe { x() } }",
+        "fn a<T: Fn() -> Vec<{ N }>>() {",
+        "impl<T> Tr for Foo<T> {",
+        "Self::a(",
+        "self.a(",
+        "\\",
+        "#[tokio::test]",
+        "\u{fffd}",
+        "é",
+        "r#unsafe",
+    ];
+
+    fn fuzz_source(rng: &mut Xorshift) -> String {
+        let mut bytes: Vec<u8> = vec![];
+        for _ in 0..rng.below(120) {
+            if rng.below(10) < 7 {
+                bytes.extend_from_slice(FRAGMENTS[rng.below(FRAGMENTS.len())].as_bytes());
+            } else {
+                bytes.push(u8::try_from(rng.below(256)).unwrap());
+            }
+        }
+        String::from_utf8_lossy(&bytes).into_owned()
+    }
+
+    #[test]
+    fn two_thousand_pseudo_random_sources_end_without_a_panic() {
+        let mut rng = Xorshift(0x9e37_79b9_7f4a_7c15);
+        let small = Limits {
+            max_source: 4096,
+            head_work: 5_000,
+            body_work: 20_000,
+        };
+        for n in 0..2000 {
+            let s = fuzz_source(&mut rng);
+            let m = mask(&s);
+            assert_eq!((m.bare.len(), m.code.len()), (s.len(), s.len()), "case {n}");
+            for sc in [scan(&s), scan_with(&s, &small)] {
+                for it in &sc.items {
+                    assert!(it.line >= 1 && it.end_line >= it.line, "case {n}: {s:?}");
+                }
+            }
+        }
     }
 }

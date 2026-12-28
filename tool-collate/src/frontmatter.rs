@@ -46,34 +46,88 @@ impl Value {
         }
     }
 
-    /// Copy one parsed node. `None` when it nests deeper than [`MAX_DEPTH`].
-    fn from_yaml(y: &Yaml, depth: usize) -> Option<Value> {
-        if depth > MAX_DEPTH {
-            return None;
+    /// Copy one parsed tree, with an explicit stack (no recursion). `None` when it nests deeper than
+    /// [`MAX_DEPTH`]: the root is level 1, and a list or map counts as a level of its own.
+    fn from_yaml(root: &Yaml) -> Option<Value> {
+        let mut stack: Vec<Open> = Vec::new();
+        let mut cur = root;
+        loop {
+            if stack.len() + 1 > MAX_DEPTH {
+                return None;
+            }
+            let mut done = match cur {
+                Yaml::Array(items) => {
+                    stack.push(Open::new(items.iter().collect(), false));
+                    None
+                }
+                Yaml::Hash(map) => {
+                    stack.push(Open::new(
+                        map.iter().flat_map(|(k, v)| [k, v]).collect(),
+                        true,
+                    ));
+                    None
+                }
+                leaf => Some(Value::leaf(leaf)),
+            };
+            loop {
+                if let Some(v) = done.take() {
+                    match stack.last_mut() {
+                        None => return Some(v),
+                        Some(open) => open.out.push(v),
+                    }
+                }
+                let open = stack.last_mut()?;
+                if let Some(next) = open.nodes.get(open.next) {
+                    cur = next;
+                    open.next += 1;
+                    break;
+                }
+                done = Some(stack.pop()?.finish());
+            }
         }
-        Some(match y {
+    }
+
+    /// A scalar (or alias, null, bad value) as a [`Value`].
+    fn leaf(y: &Yaml) -> Value {
+        match y {
             Yaml::Real(s) => Value::Float(s.clone()),
             Yaml::Integer(i) => Value::Integer(*i),
             Yaml::String(s) => Value::String(s.clone()),
             Yaml::Boolean(b) => Value::Bool(*b),
-            Yaml::Array(items) => Value::Sequence(
-                items
-                    .iter()
-                    .map(|i| Value::from_yaml(i, depth + 1))
-                    .collect::<Option<Vec<_>>>()?,
-            ),
-            Yaml::Hash(map) => Value::Mapping(
-                map.iter()
-                    .map(|(k, v)| {
-                        Some((
-                            Value::from_yaml(k, depth + 1)?,
-                            Value::from_yaml(v, depth + 1)?,
-                        ))
-                    })
-                    .collect::<Option<Vec<_>>>()?,
-            ),
-            Yaml::Alias(_) | Yaml::Null | Yaml::BadValue => Value::Null,
-        })
+            _ => Value::Null,
+        }
+    }
+}
+
+/// A list or map being copied: its children still to read (a map's are key, value, key, value, ...),
+/// the position, and the values copied so far.
+struct Open<'a> {
+    nodes: Vec<&'a Yaml>,
+    next: usize,
+    out: Vec<Value>,
+    map: bool,
+}
+
+impl<'a> Open<'a> {
+    fn new(nodes: Vec<&'a Yaml>, map: bool) -> Self {
+        Open {
+            nodes,
+            next: 0,
+            out: Vec::new(),
+            map,
+        }
+    }
+
+    fn finish(self) -> Value {
+        if !self.map {
+            return Value::Sequence(self.out);
+        }
+        let mut pairs = Vec::with_capacity(self.out.len() / 2);
+        let mut it = self.out.into_iter();
+        while let (Some(k), Some(v)) = (it.next(), it.next()) {
+            pairs.push((k, v));
+        }
+        Value::Mapping(pairs)
     }
 }
 
@@ -126,7 +180,7 @@ fn read_yaml(text: &str) -> Result<BTreeMap<String, Value>, String> {
     if let Some(Yaml::Hash(map)) = first {
         for (k, v) in map {
             let Yaml::String(key) = k else { continue };
-            let value = Value::from_yaml(v, 1)
+            let value = Value::from_yaml(v)
                 .ok_or_else(|| format!("nested deeper than {MAX_DEPTH} levels"))?;
             fields.insert(key.clone(), value);
         }
@@ -245,6 +299,34 @@ mod tests {
     fn tolerates_a_byte_order_mark() {
         let (st, _) = Frontmatter::parse("\u{feff}---\ntitle: \"X\"\n---\nBody.\n");
         assert!(st.is_ok());
+    }
+
+    #[test]
+    fn the_depth_limit_is_exact_and_maps_keep_their_pairs_in_order() {
+        let at = |n: usize| format!("---\nk: {}{}\n---\n", "[".repeat(n), "]".repeat(n));
+        assert!(matches!(
+            Frontmatter::parse(&at(MAX_DEPTH)).0,
+            FrontmatterState::Ok(_)
+        ));
+        assert!(matches!(
+            Frontmatter::parse(&at(MAX_DEPTH + 1)).0,
+            FrontmatterState::Invalid(_)
+        ));
+        let (state, _) = Frontmatter::parse("---\nm:\n  b: [1, {x: 2}]\n  a: ~\n---\n");
+        let FrontmatterState::Ok(fm) = state else {
+            panic!("should parse")
+        };
+        let want = Value::Mapping(vec![
+            (
+                Value::String("b".into()),
+                Value::Sequence(vec![
+                    Value::Integer(1),
+                    Value::Mapping(vec![(Value::String("x".into()), Value::Integer(2))]),
+                ]),
+            ),
+            (Value::String("a".into()), Value::Null),
+        ]);
+        assert_eq!(fm.get("m"), Some(&want));
     }
 
     #[test]

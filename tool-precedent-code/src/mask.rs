@@ -9,8 +9,9 @@
 //! - `bare`: comments and the insides of string and character literals are blanked (used to find
 //!   keywords and match braces).
 //!
-//! A scanner, not a parser: it knows `//`, nested `/* */`, `"..."`, raw strings `r#"..."#`,
-//! character literals and lifetimes. Nothing here recurses.
+//! A scanner, not a parser: it knows `//`, nested `/* */`, `"..."` (and the `b"..."` and `c"..."`
+//! forms, which are plain strings behind a prefix), raw strings `r#"..."#` with the `b` and `c`
+//! prefixes (`br#"..."#`, `cr#"..."#`), character literals and lifetimes. Nothing here recurses.
 
 /// The two masked views of one source file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,7 +28,10 @@ pub fn at(b: &[u8], i: usize) -> u8 {
 
 #[must_use]
 pub fn is_ident(c: u8) -> bool {
-    c == b'_' || c.is_ascii_alphanumeric()
+    // Any byte of a non-ASCII character counts as an identifier byte (`größe`, `名前`): a name is
+    // then whole and never cut inside a character. Non-ASCII outside a literal or a comment is
+    // an identifier character in Rust, so nothing else can occur there.
+    c == b'_' || c.is_ascii_alphanumeric() || c >= 0x80
 }
 
 fn blank(v: &mut [u8], from: usize, to: usize) {
@@ -79,13 +83,13 @@ fn string_end(b: &[u8], i: usize) -> usize {
     b.len()
 }
 
-/// If a raw string starts at `i` (`r"`, `r#"`, `br"`), its (end exclusive).
+/// If a raw string starts at `i` (`r"`, `r#"`, `br"`, `cr"`, `cr#"`), its (end exclusive).
 fn raw_string_end(b: &[u8], i: usize) -> Option<usize> {
     if i > 0 && is_ident(at(b, i - 1)) {
         return None;
     }
     let mut j = i;
-    if at(b, j) == b'b' {
+    if matches!(at(b, j), b'b' | b'c') {
         j += 1;
     }
     if at(b, j) != b'r' {
@@ -229,6 +233,32 @@ mod tests {
         let s = "let bar = 1; let s = \"{\"; k";
         assert!(!bare(s).contains('{'));
         assert!(bare(s).contains("bar"));
+    }
+
+    #[test]
+    fn c_strings_are_masked_like_raw_and_plain_strings() {
+        for s in [
+            "let x = cr\"{ unsafe\"; k",
+            "let x = cr#\"a \" { unsafe \"#; k",
+            "let x = cr##\"{ \"# }\"##; k",
+            "let x = c\"{ unsafe\"; k",
+            "let x = c\"a\\\"{ unsafe\"; k",
+            "let x = br#\"a \" { unsafe \"#; k",
+        ] {
+            let b = bare(s);
+            assert!(!b.contains('{') && !b.contains('}'), "{s} -> {b}");
+            assert!(!b.contains("unsafe"), "{s} -> {b}");
+            assert!(b.ends_with("; k"), "{s} -> {b}");
+        }
+        assert!(bare("let scr = 1; let s = \"{\"; k").contains("scr"));
+        assert!(bare("let xbr = 1; let s = \"{\"; k").contains("xbr"));
+    }
+
+    #[test]
+    fn non_ascii_identifier_bytes_are_identifier_bytes() {
+        assert!(is_ident("ö".as_bytes()[0]) && is_ident("名".as_bytes()[2]));
+        let s = "let größe = r\"{\"; k";
+        assert!(bare(s).contains("größe") && !bare(s).contains('{'));
     }
 
     #[test]

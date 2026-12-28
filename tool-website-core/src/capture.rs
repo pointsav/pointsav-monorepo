@@ -4,20 +4,28 @@
 //!
 //! Plain HTTP only, and only to this machine or its private network (loopback, 10/8, 172.16/12,
 //! 192.168/16): the check is made on the address the name resolves to, before any connection. A
-//! capture never overwrites a fixture. It sends nothing but a GET for the path; it follows no
-//! redirect and runs no script.
+//! capture never overwrites a fixture: the page is written to a temporary file and linked to its
+//! final name in one step that fails if the name is taken, so two captures of one name cannot both
+//! succeed. A capture has an overall time limit (`DEADLINE`, counted from the start of the
+//! connection) as well as a limit on each read, so a server that sends a byte at a time cannot
+//! hold it open. It sends nothing but a GET for the path; it follows no redirect and runs no
+//! script.
 
 use crate::pack::is_file_name;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, TcpStream, ToSocketAddrs};
 use std::path::Path;
-use std::time::Duration;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 use tool_precedent_core::fence::hash;
 use tool_precedent_core::tree::Root;
 
 /// Largest page kept.
 pub const MAX_BYTES: usize = 8 * 1024 * 1024;
+/// Longest wait for one connect, write or read.
 const TIMEOUT: Duration = Duration::from_secs(10);
+/// Longest a whole capture may take, from the start of the connection to the last byte read.
+pub const DEADLINE: Duration = Duration::from_mins(1);
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Url {
@@ -142,30 +150,75 @@ fn split_response(raw: &[u8]) -> Result<Reply, String> {
     })
 }
 
-/// Fetch a page body.
-///
-/// # Errors
-/// The address is not local, the connection or read fails, the status is not 200, or the page is
-/// not HTML, is too large or is shorter than the length the server announced.
-pub fn fetch(url: &str) -> Result<String, String> {
+/// The time left of `total` since `started`, at most `TIMEOUT`; an error once it has run out.
+fn time_left(started: Instant, total: Duration) -> Result<Duration, String> {
+    let left = total.saturating_sub(started.elapsed());
+    if left.is_zero() {
+        return Err(format!(
+            "timed out: the server did not finish the page within {} s",
+            total.as_secs_f64()
+        ));
+    }
+    Ok(left.min(TIMEOUT))
+}
+
+/// Connect to the first local address `url` names and send the GET.
+fn open(url: &str, started: Instant, total: Duration) -> Result<TcpStream, String> {
     let u = parse_url(url)?;
     let addr = (u.host.as_str(), u.port)
         .to_socket_addrs()
         .map_err(|e| format!("{}: {e}", u.host))?
         .find(|a| is_local(a.ip()))
         .ok_or("that address is not on this machine or its private network; nothing was sent")?;
-    let mut s = TcpStream::connect_timeout(&addr, TIMEOUT).map_err(|e| format!("{addr}: {e}"))?;
-    s.set_read_timeout(Some(TIMEOUT))
+    let mut s = TcpStream::connect_timeout(&addr, time_left(started, total)?)
+        .map_err(|e| format!("{addr}: {e}"))?;
+    s.set_write_timeout(Some(time_left(started, total)?))
         .map_err(|e| e.to_string())?;
     let req = format!(
         "GET {} HTTP/1.1\r\nHost: {}\r\nAccept: text/html\r\nConnection: close\r\n\r\n",
         u.path, u.host
     );
     s.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
-    let mut raw = Vec::new();
-    s.take(MAX_BYTES as u64 + 1)
-        .read_to_end(&mut raw)
-        .map_err(|e| e.to_string())?;
+    Ok(s)
+}
+
+/// Read the reply until the server closes, the limit on size is passed, or time runs out. Each
+/// read waits no longer than the time left of `total`.
+fn read_reply(s: &mut TcpStream, started: Instant, total: Duration) -> Result<Vec<u8>, String> {
+    let (mut raw, mut buf) = (Vec::new(), [0u8; 8192]);
+    while raw.len() <= MAX_BYTES {
+        s.set_read_timeout(Some(time_left(started, total)?))
+            .map_err(|e| e.to_string())?;
+        match s.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => raw.extend_from_slice(buf.get(..n).unwrap_or_default()),
+            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+            Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {
+                return Err("timed out: the server stopped sending".into());
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Ok(raw)
+}
+
+/// Fetch a page body, within `DEADLINE`.
+///
+/// # Errors
+/// The address is not local, the connection or read fails or times out, the status is not 200, or
+/// the page is not HTML, is too large or is shorter than the length the server announced.
+pub fn fetch(url: &str) -> Result<String, String> {
+    fetch_within(url, DEADLINE)
+}
+
+/// As `fetch`, with the whole fetch (connect and every read) limited to `total`.
+///
+/// # Errors
+/// As `fetch`; a fetch not finished within `total` fails with a `timed out` message.
+pub fn fetch_within(url: &str, total: Duration) -> Result<String, String> {
+    let started = Instant::now();
+    let mut s = open(url, started, total)?;
+    let raw = read_reply(&mut s, started, total)?;
     if raw.len() > MAX_BYTES {
         return Err("the page is larger than the limit".into());
     }
@@ -202,11 +255,69 @@ pub struct Captured {
     pub hash: String,
 }
 
+/// Put `content` at `path` as a new file, never replacing one. It is written and synced under a
+/// temporary name beside `path`, then hard-linked to `path`: the link fails with `AlreadyExists`
+/// if the name is taken, so of two simultaneous placements one fails. Where the folder cannot
+/// hold hard links the file is created in place with `create_new`, which is just as exclusive.
+fn place_new(path: &Path, content: &str) -> Result<(), String> {
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let taken = || format!("{name} already exists; a capture never overwrites");
+    let tmp = path.with_file_name(format!(
+        ".{name}.new.{}.{}",
+        std::process::id(),
+        N.fetch_add(1, Ordering::SeqCst)
+    ));
+    let res = (|| {
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)?;
+        f.write_all(content.as_bytes())?;
+        f.sync_all()?;
+        match std::fs::hard_link(&tmp, path) {
+            Err(e) if e.kind() != ErrorKind::AlreadyExists => {
+                let mut f = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(path)?;
+                f.write_all(content.as_bytes())?;
+                f.sync_all()
+            }
+            other => other,
+        }
+    })();
+    let _ = std::fs::remove_file(&tmp);
+    res.map_err(|e| {
+        if e.kind() == ErrorKind::AlreadyExists {
+            taken()
+        } else {
+            format!("{}: {e}", path.display())
+        }
+    })
+}
+
 /// Capture `url` as `<name>.html` (and a `<name>.capture` note) in `into`. Never overwrites.
 ///
 /// # Errors
-/// A bad name, a failed fetch, or a fixture that already exists.
+/// A bad name, a failed or timed-out fetch, or a fixture that already exists.
 pub fn capture(url: &str, name: &str, into: &Path) -> Result<Captured, String> {
+    capture_within(url, name, into, DEADLINE)
+}
+
+/// As `capture`, with the fetch limited to `total` in all.
+///
+/// # Errors
+/// As `capture`.
+pub fn capture_within(
+    url: &str,
+    name: &str,
+    into: &Path,
+    total: Duration,
+) -> Result<Captured, String> {
     let ok = !name.is_empty()
         && name.len() <= 48
         && name
@@ -215,16 +326,13 @@ pub fn capture(url: &str, name: &str, into: &Path) -> Result<Captured, String> {
     if !ok || !is_file_name(name) {
         return Err("--name must be lower-case letters, digits and hyphens".into());
     }
-    let page = fetch(url)?;
+    let page = fetch_within(url, total)?;
     std::fs::create_dir_all(into).map_err(|e| format!("{}: {e}", into.display()))?;
     let root = Root::new(into).map_err(|e| e.to_string())?;
     let file = format!("{name}.html");
-    if into.join(&file).exists() {
-        return Err(format!("{file} already exists; a capture never overwrites"));
-    }
+    let target = root.resolve(&file).map_err(|e| e.to_string())?;
+    place_new(&target, &page)?;
     let h = hash(&page);
-    root.write_atomic(&file, &page, None)
-        .map_err(|e| e.to_string())?;
     let note = format!("url: {url}\nbytes: {}\nhash: {h}\n", page.len());
     root.write_atomic(&format!("{name}.capture"), &note, None)
         .map_err(|e| e.to_string())?;
@@ -343,5 +451,115 @@ mod tests {
             .unwrap_err()
             .contains("not text/html"));
         assert!(capture("http://127.0.0.1:1/", "Bad Name", &scratch()).is_err());
+    }
+
+    /// A server that sends a good header, then one byte at a time, until the client goes away.
+    fn serve_drip(gap: Duration) -> u16 {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            if let Ok((mut s, _)) = l.accept() {
+                let mut buf = [0u8; 1024];
+                let _ = s.read(&mut buf);
+                let head = b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n";
+                if s.write_all(head).is_err() {
+                    return;
+                }
+                for _ in 0..200 {
+                    std::thread::sleep(gap);
+                    if s.write_all(b"x").is_err() {
+                        return;
+                    }
+                }
+            }
+        });
+        port
+    }
+
+    #[test]
+    fn a_server_that_drips_bytes_cannot_hold_a_capture_past_the_deadline() {
+        let d = scratch();
+        let port = serve_drip(Duration::from_millis(100));
+        let total = Duration::from_millis(600);
+        let t = Instant::now();
+        let e = capture_within(
+            &format!("http://127.0.0.1:{port}/"),
+            "slow",
+            &d.join("fx"),
+            total,
+        )
+        .unwrap_err();
+        let took = t.elapsed();
+        assert!(e.contains("timed out"), "{e}");
+        assert!(took >= total, "{took:?}");
+        // each read alone would wait 10 s and the drip lasts 20 s: only the deadline stops it
+        assert!(took < total + Duration::from_secs(2), "{took:?}");
+        assert!(
+            !d.join("fx").exists(),
+            "nothing is written when the deadline passes"
+        );
+        let port = serve_drip(Duration::from_millis(100));
+        let e = fetch_within(&format!("http://127.0.0.1:{port}/"), total).unwrap_err();
+        assert!(e.contains("timed out"), "{e}");
+    }
+
+    #[test]
+    fn a_fast_page_is_unaffected_by_the_deadline() {
+        let port =
+            serve_once(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n<p>hi</p>".to_vec());
+        let url = format!("http://127.0.0.1:{port}/");
+        assert_eq!(
+            fetch_within(&url, Duration::from_secs(5)).unwrap(),
+            "<p>hi</p>"
+        );
+    }
+
+    #[test]
+    fn simultaneous_captures_of_one_name_have_exactly_one_winner() {
+        const THREADS: usize = 16;
+        for round in 0..10 {
+            let d = scratch();
+            let into = d.join("fx");
+            let gate = std::sync::Arc::new(std::sync::Barrier::new(THREADS));
+            let urls: Vec<String> = (0..THREADS)
+                .map(|i| {
+                    let body = format!("<p>writer {i} of round {round}</p>");
+                    let reply = format!("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n{body}");
+                    format!("http://127.0.0.1:{}/", serve_once(reply.into_bytes()))
+                })
+                .collect();
+            let handles: Vec<_> = urls
+                .into_iter()
+                .map(|u| {
+                    let (gate, into) = (gate.clone(), into.clone());
+                    std::thread::spawn(move || {
+                        gate.wait();
+                        capture(&u, "home", &into)
+                    })
+                })
+                .collect();
+            let results: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+            let wins: Vec<_> = results.iter().filter_map(|r| r.as_ref().ok()).collect();
+            assert_eq!(wins.len(), 1, "round {round}: {results:?}");
+            for r in results.iter().filter_map(|r| r.as_ref().err()) {
+                assert!(r.contains("never overwrites"), "{r}");
+            }
+            let kept = std::fs::read_to_string(into.join("home.html")).unwrap();
+            assert_eq!(hash(&kept), wins[0].hash, "round {round}");
+            assert_eq!(kept.len(), wins[0].bytes);
+            assert!(std::fs::read_to_string(into.join("home.capture"))
+                .unwrap()
+                .contains(&wins[0].hash));
+            let mut names: Vec<String> = std::fs::read_dir(&into)
+                .unwrap()
+                .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+                .collect();
+            names.sort();
+            assert_eq!(
+                names,
+                ["home.capture", "home.html"],
+                "no temporary file is left"
+            );
+        }
     }
 }
