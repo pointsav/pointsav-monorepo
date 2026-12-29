@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
+# Profile of the corporate wiki, as reported by project-knowledge on 2026-12-28 (one engine, app-mediakit-knowledge, serves all three wikis; only the toml differs).
+# The site folder must be named corporate. Page kinds are what the engine publishes.
+# token_release is left out on purpose: no token release is recorded for this site and none has ever been pinned.
+# pack_release r1: before the first pin a person should compare the engine's static/ with the pack (project-knowledge's request).
+site	corporate
+title	Woodfine Corporate
+brand	woodfine
+tenant	corporate
+pack	wiki
+pack_release	r1
+kinds	article,article-history,category-index,search,research
