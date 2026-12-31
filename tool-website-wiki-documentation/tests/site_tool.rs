@@ -61,5 +61,6 @@ fn a_folder_with_another_name_is_refused_and_other_commands_reach_the_core() {
     assert_eq!(out.status.code(), Some(1));
     assert!(!other.exists());
     let help = tool(&["nonsense"]);
-    assert!(String::from_utf8_lossy(&help.stderr).contains("usage: tool-website-core"));
+    assert!(String::from_utf8_lossy(&help.stderr)
+        .contains("usage: tool-website-wiki-documentation <pin|"));
 }

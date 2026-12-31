@@ -478,7 +478,34 @@ pub fn run(args: &[String]) -> ExitCode {
     }
 }
 
+/// The name of the program that is running (a site tool calls this code too), so the usage line names it.
+fn program() -> String {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_name().and_then(|n| n.to_str().map(str::to_string)))
+        .filter(|n| n.starts_with("tool-"))
+        .unwrap_or_else(|| "tool-website-core".to_string())
+}
+
+fn usage_text(program: &str) -> String {
+    USAGE.replacen("usage: tool-website-core", &format!("usage: {program}"), 1)
+}
+
 fn usage(why: &str) -> ExitCode {
-    eprintln!("error: {why}\n{USAGE}");
+    eprintln!("error: {why}\n{}", usage_text(&program()));
     ExitCode::from(2)
+}
+
+#[cfg(test)]
+mod usage_tests {
+    use super::usage_text;
+
+    #[test]
+    fn the_usage_line_names_the_program_that_is_running() {
+        let u = usage_text("tool-website-wiki-documentation");
+        assert!(u.starts_with("usage: tool-website-wiki-documentation <pin|"));
+        assert!(!u.contains("usage: tool-website-core"));
+        assert!(usage_text("tool-website-core").starts_with("usage: tool-website-core <pin|"));
+        assert_eq!(usage_text("x").matches("usage: ").count(), 1);
+    }
 }
