@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
+# Profile of the pointsav newsroom, as reported by project-newsroom on 2026-12-30. Nothing is built or provisioned yet: the engine (app-mediakit-newsroom) is a scaffold and no host or log path is known.
+# The title, the tenant and the kinds are the operator's choice (operator's choice, 2026-12-30): the wiki pattern (title is the brand and Newsroom, tenant is the site id) and the two planned kinds (a feed list page and a release page).
+# pack and pack_release are left out on purpose (no shell exists yet); token_release is left out because none is recorded. Change this file when project-newsroom rules otherwise.
+site	newsroom-pointsav
+title	PointSav Newsroom
+brand	pointsav
+tenant	newsroom-pointsav
+kinds	feed,release
