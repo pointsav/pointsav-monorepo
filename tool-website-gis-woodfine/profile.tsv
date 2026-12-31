@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
+# Profile of the woodfine GIS site (gis.woodfinegroup.com), as reported by project-gis on 2026-12-31: title "Woodfine GIS", brand woodfine, tenant tenant-woodfine (from that archive's manifest).
+# pack and pack_release are left out on purpose: the shell is hand-written HTML, not taken from a pack. token_release is left out because none is recorded (the site has no tokens.css).
+# The kinds are the operator's choice (2026-12-31): the map application, the research pages, the working papers and the working-papers index page. 12 html pages in all. Change this file when project-gis rules otherwise.
+site	gis-woodfine
+title	Woodfine GIS
+brand	woodfine
+tenant	tenant-woodfine
+kinds	map,research,working-paper,working-paper-index
