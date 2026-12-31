@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# SPDX-FileCopyrightText: 2026 Woodfine Capital Projects Inc.
+# Profile of the pointsav home site (home.pointsav.com), as reported by project-marketing on 2026-12-30 (one binary, app-mediakit-marketing; the tenant is set by SERVICE_MARKETING_MODULE_ID).
+# The site folder must be named home-pointsav. The engine has one page type, so the only kind is page.
+# pack and pack_release are left out on purpose: the shell was never taken from a pack (no PROVENANCE, no site.lock); token_release is left out because none is recorded.
+# The shell has been edited by commits, so there is no pack baseline to compare against.
+site	home-pointsav
+title	PointSav
+brand	pointsav
+tenant	pointsav
+kinds	page

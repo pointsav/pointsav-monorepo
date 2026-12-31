@@ -24,7 +24,7 @@ const USAGE: &str = "usage: tool-website-core <pin|pins|diff|capture|probe|rende
   probe URL [URL...] [--loopback]  one GET each, nothing kept and no redirect followed: print status, content type and Location, tab-separated, for any status; http only; this machine or its private network only, or loopback only with --loopback; exit 1 if any address gave no reply
   render --fixtures DIR --shell DIR --out DIR  put the site's pinned shell on the captured pages and write a new numbered folder OUT/rN to open in a browser; an old run is never touched
   release --base PACKDIR (--pack wiki | --from PACKDIR) --registers DIR --decision HEX --date YYYY-MM-DD  record the step from the earlier release to this one: one change row for each file added, replaced or deleted (changes.csv) and one version row (releases.csv); refuses a release that skips, forks or is already recorded
-  site init --site DIR --pack NAME --release rN [--pack-sha256 HEX] [--token-release rN] [--tenant NAME] --date YYYY-MM-DD  start a site folder: site.lock and an empty index.csv (layout version 1, ruled)
+  site init --site DIR [--pack NAME --release rN [--pack-sha256 HEX]] [--token-release rN] [--tenant NAME] --date YYYY-MM-DD  start a site folder: site.lock and an empty index.csv (layout version 1, ruled)
   site cut --site DIR --from DIR --decision HEX --initials XX --prepared-by MDL|XX --date YYYY-MM-DD  copy a candidate into the next releases/rN/ with a MANIFEST and one index.csv row per file
   site current --site DIR --release rN --decision HEX --initials XX --date YYYY-MM-DD  write the one-line current file; history stays in new index.csv rows
   site check --site DIR [--names]  read only: every release file has a row and a matching SHA-256; exit 1 on any failure
@@ -353,8 +353,8 @@ fn site_init(a: &Args, site: &Path) -> Result<String, String> {
     site::init(
         site,
         &InitArgs {
-            pack: need(a, a.pack.as_deref(), "--pack NAME")?,
-            pack_release: need(a, a.release.as_deref(), "--release rN")?,
+            pack: a.pack.clone(),
+            pack_release: a.release.clone(),
             pack_sha256: a.pack_sha256.clone(),
             token_release: a.token_release.clone(),
             tenant: a.tenant.clone(),

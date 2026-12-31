@@ -26,8 +26,9 @@ pub struct Profile {
     pub title: String,
     pub brand: String,
     pub tenant: String,
-    pub pack: String,
-    pub pack_release: String,
+    /// The pack and its release come together; a site that was never taken from a pack has neither.
+    pub pack: Option<String>,
+    pub pack_release: Option<String>,
     pub token_release: Option<String>,
     pub kinds: Vec<String>,
 }
@@ -72,8 +73,8 @@ pub fn parse(text: &str) -> Result<Profile, String> {
         title: need("title")?.to_string(),
         brand: need("brand")?.to_string(),
         tenant: need("tenant")?.to_string(),
-        pack: need("pack")?.to_string(),
-        pack_release: need("pack_release")?.to_string(),
+        pack: get("pack").map(str::to_string),
+        pack_release: get("pack_release").map(str::to_string),
         token_release: get("token_release").map(str::to_string),
         kinds: need("kinds")?.split(',').map(str::to_string).collect(),
     };
@@ -95,10 +96,18 @@ fn check(p: &Profile) -> Result<(), String> {
     if p.title.is_empty() || p.title.chars().count() > 80 || p.title.chars().any(char::is_control) {
         return Err("title must be 1 to 80 characters with no control character".into());
     }
-    if !is_pack_name(&p.pack) {
+    if p.pack.is_some() != p.pack_release.is_some() {
+        return Err(
+            "pack and pack_release come together: give both, or neither for a site with no pack"
+                .into(),
+        );
+    }
+    if p.pack.as_deref().is_some_and(|x| !is_pack_name(x)) {
         return Err("pack must be lower-case letters, digits and hyphens".into());
     }
-    if !is_release(&p.pack_release) || p.token_release.as_deref().is_some_and(|t| !is_release(t)) {
+    if p.pack_release.as_deref().is_some_and(|r| !is_release(r))
+        || p.token_release.as_deref().is_some_and(|t| !is_release(t))
+    {
         return Err("pack_release and token_release must be r and a number".into());
     }
     if p.kinds.is_empty() || p.kinds.iter().any(|k| !is_pack_name(k)) {
@@ -117,9 +126,12 @@ fn check(p: &Profile) -> Result<(), String> {
 #[must_use]
 pub fn show(p: &Profile) -> String {
     let mut out = format!(
-        "site\t{}\ntitle\t{}\nbrand\t{}\ntenant\t{}\npack\t{}\npack_release\t{}\n",
-        p.site, p.title, p.brand, p.tenant, p.pack, p.pack_release
+        "site\t{}\ntitle\t{}\nbrand\t{}\ntenant\t{}\n",
+        p.site, p.title, p.brand, p.tenant
     );
+    if let (Some(pack), Some(release)) = (&p.pack, &p.pack_release) {
+        let _ = writeln!(out, "pack\t{pack}\npack_release\t{release}");
+    }
     if let Some(t) = &p.token_release {
         let _ = writeln!(out, "token_release\t{t}");
     }
@@ -185,8 +197,8 @@ pub fn verify(p: &Profile, dir: &Path) -> Result<Vec<String>, String> {
     let index = INDEX_FORMAT.to_string();
     let want: [(&str, Option<&str>); 5] = [
         ("site", Some(&p.site)),
-        ("pack", Some(&p.pack)),
-        ("pack_release", Some(&p.pack_release)),
+        ("pack", p.pack.as_deref()),
+        ("pack_release", p.pack_release.as_deref()),
         ("tenant", Some(&p.tenant)),
         ("index_format", Some(&index)),
     ];
@@ -270,6 +282,32 @@ mod tests {
         assert!(show(&p).ends_with("kinds\tarticle,search\n"));
         let t = parse(&format!("{OK}token_release\tr2\n")).unwrap();
         assert!(show(&t).contains("token_release\tr2\n"));
+    }
+
+    #[test]
+    fn a_site_with_no_pack_is_read_shown_started_and_verified() {
+        let text = OK.replace("pack\twiki\npack_release\tr1\n", "");
+        let p = parse(&text).unwrap();
+        assert_eq!((p.pack.as_deref(), p.pack_release.as_deref()), (None, None));
+        assert!(!show(&p).contains("pack"));
+        let dir = scratch().join("demo");
+        init(&p, &dir, "2026-12-28").unwrap();
+        assert!(!std::fs::read_to_string(dir.join(LOCK))
+            .unwrap()
+            .contains("pack"));
+        assert!(verify(&p, &dir).unwrap().is_empty());
+        let with_pack = parse(OK).unwrap();
+        let d = verify(&with_pack, &dir).unwrap();
+        assert!(
+            d.iter().any(|l| l.starts_with("pack:"))
+                && d.iter().any(|l| l.starts_with("pack_release"))
+        );
+        for half in [
+            text.replace("kinds", "pack\twiki\nkinds"),
+            text.replace("kinds", "pack_release\tr1\nkinds"),
+        ] {
+            assert!(parse(&half).unwrap_err().contains("come together"));
+        }
     }
 
     #[test]

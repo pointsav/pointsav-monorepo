@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! websites/<site>/
-//!   site.lock        key: value lines: site, pack, pack_release, [pack_sha256], [token_release], [tenant], created, index_format
+//!   site.lock        key: value lines: site, [pack, pack_release (both or neither: a site may have no pack)], [pack_sha256], [token_release], [tenant], created, index_format
 //!   index.csv        append-only: one row for each file of each release, and one for each change of `current`
 //!   releases/rN/     create-only: the files of one release and a MANIFEST (sha256  size  name)
 //!   current          one line naming the release now served (a file, not a link)
@@ -71,8 +71,9 @@ fn canonical_release(s: &str) -> Option<u32> {
 /// What `init` is told. Optional values are left out of `site.lock` when absent.
 #[derive(Debug, Default, Clone)]
 pub struct InitArgs {
-    pub pack: String,
-    pub pack_release: String,
+    /// The pack and its release come together; a site with no pack leaves both `None`.
+    pub pack: Option<String>,
+    pub pack_release: Option<String>,
     pub pack_sha256: Option<String>,
     pub token_release: Option<String>,
     pub tenant: Option<String>,
@@ -286,11 +287,20 @@ pub fn init(site: &Path, a: &InitArgs) -> Result<(), String> {
 
 /// Refuse a malformed value in the arguments of `init`.
 fn check_init_args(a: &InitArgs) -> Result<(), String> {
-    if !is_pack_name(&a.pack) {
+    if a.pack.is_some() != a.pack_release.is_some() {
+        return Err(
+            "--pack and --release come together: give both, or neither for a site with no pack"
+                .into(),
+        );
+    }
+    if a.pack.as_deref().is_some_and(|p| !is_pack_name(p)) {
         return Err("--pack must be lower-case letters, digits and hyphens".into());
     }
-    if !is_release(&a.pack_release) {
+    if a.pack_release.as_deref().is_some_and(|r| !is_release(r)) {
         return Err("--release must be r and a number".into());
+    }
+    if a.pack_sha256.is_some() && a.pack.is_none() {
+        return Err("--pack-sha256 needs a pack".into());
     }
     if a.pack_sha256.as_deref().is_some_and(|h| !is_sha256(h)) {
         return Err("--pack-sha256 must be 64 lower-case hex characters".into());
@@ -309,11 +319,10 @@ fn check_init_args(a: &InitArgs) -> Result<(), String> {
 
 /// The text of `site.lock`.
 fn lock_text(name: &str, a: &InitArgs) -> String {
-    let mut text = format!(
-        "site: {name}\npack: {}\npack_release: {}\n",
-        a.pack, a.pack_release
-    );
+    let mut text = format!("site: {name}\n");
     for (k, v) in [
+        ("pack", &a.pack),
+        ("pack_release", &a.pack_release),
         ("pack_sha256", &a.pack_sha256),
         ("token_release", &a.token_release),
         ("tenant", &a.tenant),
@@ -842,8 +851,8 @@ mod tests {
 
     fn args() -> InitArgs {
         InitArgs {
-            pack: "wiki".into(),
-            pack_release: "r1".into(),
+            pack: Some("wiki".into()),
+            pack_release: Some("r1".into()),
             date: DATE.into(),
             ..InitArgs::default()
         }
@@ -904,6 +913,46 @@ mod tests {
     }
 
     #[test]
+    fn a_site_with_no_pack_has_a_lock_without_pack_lines_and_still_checks_clean() {
+        let site = scratch().join("home");
+        let mut a = args();
+        a.pack = None;
+        a.pack_release = None;
+        a.tenant = Some("acme".into());
+        init(&site, &a).unwrap();
+        let lock = std::fs::read_to_string(site.join(LOCK)).unwrap();
+        assert_eq!(
+            lock,
+            format!(
+                "site: home
+tenant: acme
+created: {DATE}
+index_format: 2
+"
+            )
+        );
+        assert!(!lock.contains("pack"));
+        assert!(check(&site).is_ok());
+    }
+
+    #[test]
+    fn a_pack_and_its_release_come_together() {
+        for (pack, release, sha) in [
+            (Some("wiki"), None, None),
+            (None, Some("r1"), None),
+            (None, None, Some("a".repeat(64))),
+        ] {
+            let site = scratch().join("half");
+            let mut a = args();
+            a.pack = pack.map(Into::into);
+            a.pack_release = release.map(Into::into);
+            a.pack_sha256 = sha;
+            assert!(init(&site, &a).is_err());
+            assert!(!site.join(LOCK).exists());
+        }
+    }
+
+    #[test]
     fn init_refuses_an_existing_lock_and_bad_values_and_writes_nothing() {
         let site = new_site();
         let before = std::fs::read_to_string(site.join(LOCK)).unwrap();
@@ -912,11 +961,11 @@ mod tests {
         let other = scratch().join("x");
         for bad in [
             InitArgs {
-                pack: "Wiki".into(),
+                pack: Some("Wiki".into()),
                 ..args()
             },
             InitArgs {
-                pack_release: "1".into(),
+                pack_release: Some("1".into()),
                 ..args()
             },
             InitArgs {

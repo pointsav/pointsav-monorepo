@@ -23,7 +23,7 @@ fn the_shipped_profile_is_valid_and_names_the_documentation_wiki() {
     let p = tool_website_core::profile::parse(include_str!("../profile.tsv")).expect("valid");
     assert_eq!(p.site, "documentation");
     assert_eq!(p.tenant, "documentation");
-    assert_eq!(p.pack, "wiki");
+    assert_eq!(p.pack.as_deref(), Some("wiki"));
     assert_eq!(p.token_release, None);
     assert_eq!(p.kinds.len(), 5);
     let out = tool(&["profile"]);
