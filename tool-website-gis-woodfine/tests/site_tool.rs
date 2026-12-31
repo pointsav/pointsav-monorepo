@@ -22,7 +22,7 @@ fn scratch(name: &str) -> PathBuf {
 fn the_shipped_profile_is_valid_and_names_the_woodfine_gis_site() {
     let p = tool_website_core::profile::parse(include_str!("../profile.tsv")).expect("valid");
     assert_eq!(p.site, "gis-woodfine");
-    assert_eq!(p.tenant, "tenant-woodfine");
+    assert_eq!(p.tenant.as_deref(), Some("tenant-woodfine"));
     assert_eq!(p.pack, None);
     assert_eq!(p.token_release, None);
     assert_eq!(

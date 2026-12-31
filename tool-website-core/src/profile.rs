@@ -3,7 +3,7 @@
 //! `profile`: what a thin site tool adds to this crate. A site tool is one small `main` and one data
 //! file, `profile.tsv`, compiled in. The profile is tab-separated `key<TAB>value` lines (blank lines
 //! and lines starting with `#` are skipped) and holds only facts about the site: its name, title,
-//! brand, tenant, the pack and release it pins, an optional token release, and its page kinds.
+//! brand, an optional tenant, the pack and release it pins, an optional token release, and its page kinds.
 //! A site tool carries no site-specific code (operator ruling 2026-12-28).
 //!
 //! Three commands are the site tool's own; everything else goes straight to [`crate::cli::run`]:
@@ -25,7 +25,8 @@ pub struct Profile {
     pub site: String,
     pub title: String,
     pub brand: String,
-    pub tenant: String,
+    /// A site may have no tenant (the design site has none); then `site.lock` has no tenant line.
+    pub tenant: Option<String>,
     /// The pack and its release come together; a site that was never taken from a pack has neither.
     pub pack: Option<String>,
     pub pack_release: Option<String>,
@@ -72,7 +73,7 @@ pub fn parse(text: &str) -> Result<Profile, String> {
         site: need("site")?.to_string(),
         title: need("title")?.to_string(),
         brand: need("brand")?.to_string(),
-        tenant: need("tenant")?.to_string(),
+        tenant: get("tenant").map(str::to_string),
         pack: get("pack").map(str::to_string),
         pack_release: get("pack_release").map(str::to_string),
         token_release: get("token_release").map(str::to_string),
@@ -84,11 +85,11 @@ pub fn parse(text: &str) -> Result<Profile, String> {
 
 fn check(p: &Profile) -> Result<(), String> {
     let plain = [
-        ("site", &p.site),
-        ("brand", &p.brand),
-        ("tenant", &p.tenant),
+        ("site", Some(&p.site)),
+        ("brand", Some(&p.brand)),
+        ("tenant", p.tenant.as_ref()),
     ];
-    for (k, v) in plain {
+    for (k, v) in plain.into_iter().filter_map(|(k, v)| v.map(|v| (k, v))) {
         if !is_file_name(v) {
             return Err(format!("{k} must be a plain name (letters, digits, . _ -)"));
         }
@@ -125,10 +126,10 @@ fn check(p: &Profile) -> Result<(), String> {
 /// The profile as `key<TAB>value` lines, in a fixed order.
 #[must_use]
 pub fn show(p: &Profile) -> String {
-    let mut out = format!(
-        "site\t{}\ntitle\t{}\nbrand\t{}\ntenant\t{}\n",
-        p.site, p.title, p.brand, p.tenant
-    );
+    let mut out = format!("site\t{}\ntitle\t{}\nbrand\t{}\n", p.site, p.title, p.brand);
+    if let Some(t) = &p.tenant {
+        let _ = writeln!(out, "tenant\t{t}");
+    }
     if let (Some(pack), Some(release)) = (&p.pack, &p.pack_release) {
         let _ = writeln!(out, "pack\t{pack}\npack_release\t{release}");
     }
@@ -176,7 +177,7 @@ pub fn init(p: &Profile, dir: &Path, date: &str) -> Result<(), String> {
             pack: p.pack.clone(),
             pack_release: p.pack_release.clone(),
             token_release: p.token_release.clone(),
-            tenant: Some(p.tenant.clone()),
+            tenant: p.tenant.clone(),
             date: date.into(),
             ..InitArgs::default()
         },
@@ -199,7 +200,7 @@ pub fn verify(p: &Profile, dir: &Path) -> Result<Vec<String>, String> {
         ("site", Some(&p.site)),
         ("pack", p.pack.as_deref()),
         ("pack_release", p.pack_release.as_deref()),
-        ("tenant", Some(&p.tenant)),
+        ("tenant", p.tenant.as_deref()),
         ("index_format", Some(&index)),
     ];
     let mut out = Vec::new();
@@ -285,6 +286,26 @@ mod tests {
     }
 
     #[test]
+    fn a_site_with_no_tenant_is_read_shown_started_and_verified() {
+        let text = OK.replace("tenant\tdemo\n", "");
+        let p = parse(&text).unwrap();
+        assert_eq!(p.tenant, None);
+        assert!(!show(&p).contains("tenant"));
+        let dir = scratch().join("demo");
+        init(&p, &dir, "2026-12-31").unwrap();
+        assert!(!std::fs::read_to_string(dir.join(LOCK))
+            .unwrap()
+            .contains("tenant"));
+        assert!(verify(&p, &dir).unwrap().is_empty());
+        let with_tenant = parse(OK).unwrap();
+        let d = verify(&with_tenant, &dir).unwrap();
+        assert!(d.iter().any(|l| l.starts_with("tenant")));
+        assert!(parse(&text.replace("kinds", "tenant\ta b\nkinds"))
+            .unwrap_err()
+            .contains("tenant must be a plain name"));
+    }
+
+    #[test]
     fn a_site_with_no_pack_is_read_shown_started_and_verified() {
         let text = OK.replace("pack\twiki\npack_release\tr1\n", "");
         let p = parse(&text).unwrap();
@@ -336,7 +357,7 @@ mod tests {
         init(&p, &dir, "2026-12-28").unwrap();
         assert!(verify(&p, &dir).unwrap().is_empty());
         let mut other = p.clone();
-        other.tenant = "elsewhere".into();
+        other.tenant = Some("elsewhere".into());
         other.token_release = Some("r3".into());
         let d = verify(&other, &dir).unwrap();
         assert!(d.iter().any(|l| l.starts_with("tenant")));

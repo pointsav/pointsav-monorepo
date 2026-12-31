@@ -37,7 +37,7 @@ After the 2026-12-22 audit: `capture` refuses a page shorter than the `Content-L
 
 ## Thin site tools: `profile` (`src/profile.rs`)
 
-A site tool is one small `main` and one data file, `profile.tsv`, compiled in; it calls `tool_website_core::profile::run`. The profile is tab-separated `key<TAB>value` lines (site, title, brand, tenant, pack, pack_release, optional token_release, kinds); an unknown or repeated key, a missing required key or a malformed value is refused. The site tool's own commands are `profile` (print it), `init --site DIR --date D` (start the site folder with the profile's values; the folder must be named for the site) and `verify --site DIR` (read-only; lists each `site.lock` field that differs from the profile; exit 1). Every other command goes to the core unchanged. See `tool-website-wiki-documentation`.
+A site tool is one small `main` and one data file, `profile.tsv`, compiled in; it calls `tool_website_core::profile::run`. The profile is tab-separated `key<TAB>value` lines (site, title, brand, kinds, and optionally tenant, pack with pack_release, token_release); an unknown or repeated key, a missing required key or a malformed value is refused. The site tool's own commands are `profile` (print it), `init --site DIR --date D` (start the site folder with the profile's values; the folder must be named for the site) and `verify --site DIR` (read-only; lists each `site.lock` field that differs from the profile; exit 1). Every other command goes to the core unchanged. See `tool-website-wiki-documentation`.
 
 ## Site folders and releases (layout version 1, `src/site.rs`)
 

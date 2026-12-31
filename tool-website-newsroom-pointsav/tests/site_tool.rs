@@ -22,7 +22,7 @@ fn scratch(name: &str) -> PathBuf {
 fn the_shipped_profile_is_valid_and_names_the_pointsav_newsroom() {
     let p = tool_website_core::profile::parse(include_str!("../profile.tsv")).expect("valid");
     assert_eq!(p.site, "newsroom-pointsav");
-    assert_eq!(p.tenant, "newsroom-pointsav");
+    assert_eq!(p.tenant.as_deref(), Some("newsroom-pointsav"));
     assert_eq!(p.pack, None);
     assert_eq!(p.token_release, None);
     assert_eq!(p.kinds, ["feed", "release"]);
